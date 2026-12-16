@@ -56,8 +56,30 @@ function put(p, x, y, c) {
   if ((c >>> 24) === 255) { if (p.inb(x, y)) p.d[y * p.w + x] = c; } else p.set(x, y, c);
 }
 
+// Material shading: mat = { char: [packedRamp, base] }. A material pixel gets ramp[base], +1 when its
+// top or left neighbour is outside the region (lit), -1 when its bottom or right neighbour is outside.
+// same = 'Mw' groups chars that count as one region for that test.
+export function M(spec, same = '') {
+  const mat = Object.create(null);
+  for (const k of Object.keys(spec)) {
+    const v = spec[k], ramp = Array.isArray(v[0]) ? v[0] : v, base = Array.isArray(v[0]) ? v[1] : Math.floor((ramp.length - 1) / 2);
+    mat[k] = { r: ramp.map((c) => col(c)), b: base };
+  }
+  mat._same = same;
+  return mat;
+}
+function shadeOf(rows, x, y, ch, m, same) {
+  const grp = (c) => (same && same.includes(c) ? '#' : c);
+  const g = grp(ch);
+  const at = (i, j) => (j >= 0 && j < rows.length && i >= 0 && i < rows[j].length ? rows[j][i] : '.');
+  const inn = (i, j) => grp(at(i, j)) === g;
+  let i = m.b + ((!inn(x, y - 1) || !inn(x - 1, y)) ? 1 : 0) - ((!inn(x, y + 1) || !inn(x + 1, y)) ? 1 : 0);
+  if (i < 0) i = 0; if (i >= m.r.length) i = m.r.length - 1;
+  return m.r[i];
+}
+
 // rows -> Px with `pad` transparent pixels around.
-export function rowsPx(rows, leg, pad = 1, id = '?') {
+export function rowsPx(rows, leg, pad = 1, id = '?', mat = null) {
   let w = 0;
   for (const r of rows) if (r.length > w) w = r.length;
   const p = new Px(w + pad * 2, rows.length + pad * 2);
@@ -66,7 +88,7 @@ export function rowsPx(rows, leg, pad = 1, id = '?') {
     for (let x = 0; x < r.length; x++) {
       const ch = r[x];
       if (ch === '.' || ch === ' ') continue;
-      const c = leg[ch];
+      let c = mat && mat[ch] ? shadeOf(rows, x, y, ch, mat[ch], mat._same) : leg[ch];
       if (c === undefined) { console.warn(`[items] ${id}: legend has no '${ch}'`); continue; }
       put(p, x + pad, y + pad, c);
     }
@@ -146,11 +168,12 @@ export function reduce(src) {
   return out;
 }
 
-// def: { rows, leg, fx?, mini?, miniFx?, miniLeg?, outline?, post?(p,pad), dx, dy, mdx, mdy }
+// def: { rows, leg, mat?, fx?, mini?, miniFx?, miniLeg?, miniMat?, outline?, post?(p,pad), dx, dy, mdx, mdy }
 export function makeItem(id, def) {
   const leg = def.leg;
-  const base = rowsPx(def.rows, leg, 1, id);
-  const interior = def.miniFrom ? rowsPx(def.miniFrom, leg, 1, id) : base.clone();
+  const mat = def.mat || null;
+  const base = rowsPx(def.rows, leg, 1, id, mat);
+  const interior = base.clone();
   if (def.outline !== false) base.outline(INK);
   if (def.fx) overlay(base, def.fx, leg, 1, id);
   if (def.post) def.post(base, 1);
@@ -158,7 +181,7 @@ export function makeItem(id, def) {
   let m;
   if (def.mini) {
     const ml = def.miniLeg ? Object.assign(Object.create(null), leg, def.miniLeg) : leg;
-    m = rowsPx(def.mini, ml, 1, id);
+    m = rowsPx(def.mini, ml, 1, id, def.miniMat || mat);
     if (def.miniOutline !== false) m.outline(INK);
     if (def.miniFx) overlay(m, def.miniFx, ml, 1, id);
   } else {

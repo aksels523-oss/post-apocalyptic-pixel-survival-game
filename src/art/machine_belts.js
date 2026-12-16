@@ -23,7 +23,7 @@ export const BELT_STYLES = {
     rivet: C.tech3, rivetD: C.blu0,
     rub: C.stn0, rubS: C.ink1, rubE: col('#38404e'),
     clL: C.tech2, clD: C.ink1, clHi: C.tech3,
-    chev: 1.0,
+    chev: 1.0, chevMax: 3.2, pxMode: true,
   },
 };
 
@@ -34,7 +34,7 @@ function field(rot, shape, px, py, out) {
     const rx = px - 8, ry = py - 8;
     out.u = rx * F[0] + ry * F[1] + 8;
     out.v = rx * R[0] + ry * R[1];
-    out.tx = F[0]; out.ty = F[1];
+    out.tx = F[0]; out.ty = F[1]; out.r = 0;
     return true;
   }
   const sg = shape === 'r' ? 1 : -1;
@@ -44,7 +44,7 @@ function field(rot, shape, px, py, out) {
   const b = -sg * (dx * R[0] + dy * R[1]);
   const ang = Math.atan2(b, a);
   out.u = (ang / HALF_PI) * 16;
-  out.v = sg * (8 - r);
+  out.v = sg * (8 - r); out.r = r;
   const c = Math.cos(ang), s = Math.sin(ang);
   const ex = -sg * R[0], ey = -sg * R[1]; // entry flow direction
   out.tx = c * ex + s * F[0]; out.ty = c * ey + s * F[1];
@@ -80,10 +80,20 @@ export function beltTile(styleKey, rot, shape, frame) {
       // belt surface
       const shadowSide = lit > 0.3 && av > 4;
       c = shadowSide ? st.rubS : st.rub;
-      const q = mod(f.u + st.chev * av - 2 * frame, 8);
       const toLight = -(f.tx + f.ty) > 0; // flow heads toward the light
-      if (q < 2) {
-        const first = q < 1;
+      let on = false, first = false;
+      if (st.pxMode) {
+        // chevrons only in the central band; offsets/widths measured in px along the arc
+        if (av <= st.chevMax) {
+          const k = f.r ? 8 / f.r : 1, scale = f.r ? (f.r * Math.PI) / 32 : 1;
+          const q = mod(f.u + st.chev * av * k - 2 * frame, 8) * scale;
+          on = q < 2; first = q < 1;
+        }
+      } else {
+        const q = mod(f.u + st.chev * av - 2 * frame, 8);
+        on = q < 2; first = q < 1;
+      }
+      if (on) {
         const isLight = toLight ? !first : first;
         c = isLight ? (shadowSide ? st.clD : st.clL) : st.clD;
       } else if (!shadowSide && av > 4 && lit < -0.3) c = st.rubE;

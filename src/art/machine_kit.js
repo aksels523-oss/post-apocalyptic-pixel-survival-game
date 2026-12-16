@@ -91,12 +91,26 @@ export function rframe(p, x, y, w, h, c) { hl(p, x + 1, x + w - 2, y, c); hl(p, 
 // Recolour every opaque pixel that is not outline: used for silhouettes.
 export function silhouette(p, c) { for (let i = 0; i < p.d.length; i++) if (p.d[i] >>> 24) p.d[i] = c; return p; }
 
-// Layer helper: draw into a scratch layer, outline it in ink, then composite onto dst.
-export function layer(dst, drawFn, outline = true, diag = false) {
+// Layer helper: draw into a scratch layer, outline it in ink (4-neighbour), composite onto dst.
+// bb = [x, y, w, h] limits the outline/composite work (shape must lie inside it).
+export function layer(dst, drawFn, bb, oc = INK) {
   const l = new Px(dst.w, dst.h);
   drawFn(l);
-  if (outline) l.outline(INK, diag);
-  dst.blit(l, 0, 0);
+  const W = dst.w, H = dst.h, s = l.d;
+  const x0 = bb ? Math.max(0, bb[0] - 1) : 0, y0 = bb ? Math.max(0, bb[1] - 1) : 0;
+  const x1 = bb ? Math.min(W - 1, bb[0] + bb[2]) : W - 1, y1 = bb ? Math.min(H - 1, bb[1] + bb[3]) : H - 1;
+  const ol = [];
+  if (oc) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * W + x;
+    if (s[i] >>> 24) continue;
+    if ((x > 0 && s[i - 1] >>> 24) || (x < W - 1 && s[i + 1] >>> 24) || (y > 0 && s[i - W] >>> 24) || (y < H - 1 && s[i + W] >>> 24)) ol.push(i);
+  }
+  for (const i of ol) s[i] = oc;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const v = s[y * W + x];
+    if (!(v >>> 24)) continue;
+    if (v >>> 24 === 255) dst.d[y * W + x] = v; else dst.set(x, y, v);
+  }
   return dst;
 }
 
@@ -106,14 +120,13 @@ export function box(p, x, y, w, top, front, m, o = {}) {
   const x1 = x + w - 1, yF = y + top, y1 = y + top + front - 1;
   fill(p, x, y, w, top + front, m.o);
   if (top > 1) {
-    fill(p, x + 1, y + 1, w - 2, top - 1, m.l);
+    fill(p, x + 1, y + 1, w - 2, top - 1, o.topC || m.l);
     if (!o.noHi) { hl(p, x + 1, x1 - 1, y + 1, m.h); vl(p, x + 1, y + 1, yF - 1, m.h); }
-    if (o.rim !== false) hl(p, x + 1, x1 - 1, yF - 1, o.rimC || m.h);
+    if (o.rim !== false && top > 2) hl(p, x + 1, x1 - 1, yF - 1, o.rimC || m.h);
   }
   if (front > 1) {
-    fill(p, x + 1, yF, w - 2, front - 1, m.m);
-    if (o.lip !== false && top > 1) hl(p, x + 1, x1 - 1, yF, m.o === m.d ? m.m : darker(m.m) === m.d ? m.d : m.d);
-    vl(p, x + 1, yF, y1 - 1, o.leftC || m.m);
+    fill(p, x + 1, yF, w - 2, front - 1, o.frontC || m.m);
+    if (o.leftC) vl(p, x + 1, yF, y1 - 1, o.leftC);
     vl(p, x1 - 1, yF, y1 - 1, m.d);
     if (front > 3) hl(p, x + 1, x1 - 1, y1 - 1, m.d);
   }

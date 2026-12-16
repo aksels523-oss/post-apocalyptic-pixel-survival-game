@@ -18,6 +18,7 @@ export class Chunk {
     this.gen = false;        // terrain generated
     this.activated = false;  // worldgen structures/entities spawned into the world
     this.rev = 0;            // bumps on any visual change (render cache key)
+    this.grev = 0;           // bumps when the cached ground image must be redrawn
     this.lastTick = 0;       // world time of last random-tick catch-up
   }
   idx(lx, ly) { return ly * CHUNK + lx; }

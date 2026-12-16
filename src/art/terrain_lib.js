@@ -153,3 +153,19 @@ export function tileField(m, p, shared, variant, amp) {
   return out;
 }
 export const fidx = (x, y) => (y + FM) * FE + x + FM;
+
+// Periodic heightmap shaded from the top-left, quantised to a ramp [dark, mid, light, hi]
+// (+ optional crack colour drawn along one height contour). Natural rock / stone surfaces.
+export function shadedRock(seed, ramp, opts = {}) {
+  const h = pfbm(seed, opts.layers || [[2, 0.55], [4, 0.3], [8, 0.15]]);
+  const t = new Uint32Array(256), [dk, md, lt, hi] = ramp.map(P), cr = opts.crack != null ? P(opts.crack) : 0;
+  const g = (x, y) => h[((y & 15) << 4) | (x & 15)];
+  const k = opts.k || 1, t1 = opts.t1 || 0.07, t2 = opts.t2 || 0.2, lvl = opts.level ?? 0.12;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const s = (g(x + 1, y + 1) - g(x - 1, y - 1)) * k;
+    let c = s > t2 ? hi : s > t1 ? lt : s > -t1 ? md : dk;
+    if (cr && ((g(x, y) - lvl) * (g(x + 1, y) - lvl) < 0 || (g(x, y) - lvl) * (g(x, y + 1) - lvl) < 0) && s < t2) c = cr;
+    t[(y << 4) | x] = c;
+  }
+  return t;
+}

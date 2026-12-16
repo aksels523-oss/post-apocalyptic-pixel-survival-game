@@ -473,21 +473,27 @@ function doorSprite(key, orient, open) {
     if (open) { vl(p, 2, 5, 21, K.ink1); }
     return p;
   }
-  // 'v': door in a N-S wall, seen edge-on. North jamb face at the top, thin leaf on the top face.
-  rect(p, 0, 0, 16, 3, fr[2]); hl(p, 0, 15, 0, fr[3]);
-  rect(p, 0, 3, 16, 5, fr[1]); hl(p, 0, 15, 3, fr[0]);
-  vl(p, 0, 0, 7, K.ink1); vl(p, 15, 0, 7, K.ink1); hl(p, 0, 15, 8, K.ink1);
-  hl(p, 0, 15, 15, A(K.ink0, 0.35));
+  // 'v': door in a N-S wall, seen edge-on. North jamb (cap + face) at the top, the leaf is a slab on the top face.
+  rect(p, 0, 0, 16, 3, fr[2]); hl(p, 0, 15, 0, fr[3]); vl(p, 1, 0, 2, fr[3]);
+  rect(p, 0, 3, 16, 4, fr[1]); hl(p, 0, 15, 3, fr[0]);
+  // recessed doorway: shaded floor on both sides of the leaf
+  for (let y = 7; y < 16; y++) { const a = y < 9 ? 0.45 : y < 12 ? 0.28 : 0.16; for (let x = 1; x < 15; x++) p.set(x, y, A(K.ink0, a)); }
+  vl(p, 0, 0, 15, K.ink1); vl(p, 15, 0, 15, K.ink1); hl(p, 1, 14, 7, K.ink1);
+  // south jamb stub (top edge of the wall below)
+  hl(p, 1, 14, 15, fr[2]); hl(p, 0, 15, 14, K.ink1);
   if (!open) {
-    rect(p, 6, 0, 4, 16, PMI); vl(p, 6, 0, 15, PL); vl(p, 9, 0, 15, PD);
-    rect(p, 6, 16, 4, 7, PD); vl(p, 6, 16, 22, PMI);
-    vl(p, 5, 0, 23, K.ink1); vl(p, 10, 0, 23, K.ink1); hl(p, 5, 10, 23, K.ink1);
-    p.set(10, 9, K.amb2); p.set(5, 9, K.amb2);
+    rect(p, 5, 1, 6, 16, PMI);
+    vl(p, 5, 1, 16, PL); vl(p, 6, 1, 16, PL); vl(p, 10, 1, 16, PD);
+    for (let y = 4; y < 16; y += 4) hl(p, 6, 9, y, PD);
+    // hinges + handle
+    p.set(5, 3, K.stn3); p.set(5, 13, K.stn3); p.set(10, 8, K.amb3); p.set(10, 9, K.amb1);
+    rect(p, 5, 17, 6, 5, PD); vl(p, 5, 17, 21, PMI);
+    vl(p, 4, 0, 22, K.ink1); vl(p, 11, 0, 22, K.ink1); hl(p, 4, 11, 0, K.ink1); hl(p, 4, 11, 22, K.ink1);
   } else {
-    // leaf swung open: seen face-on, standing at the north jamb, sticking east
+    // leaf swung open against the north jamb, seen face-on
     if (key === 'door_wood') doorLeafWood(p, 8, 1, 14, 12); else doorLeafMetal(p, 8, 1, 14, 12);
     vl(p, 7, 0, 13, K.ink1); vl(p, 15, 0, 13, K.ink1); hl(p, 7, 15, 13, K.ink1); hl(p, 7, 15, 0, K.ink1);
-    rect(p, 8, 14, 7, 2, A(K.ink0, 0.25));
+    p.set(9, 7, K.amb2);
   }
   return p;
 }

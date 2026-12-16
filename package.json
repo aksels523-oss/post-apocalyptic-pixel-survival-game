@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test tests/unit/*.test.mjs"
+    "test": "node --test tests/unit/*.test.mjs",
+    "check": "node tools/check.mjs src/art/index.js src/game/game.js"
   },
   "keywords": [],
   "author": "",

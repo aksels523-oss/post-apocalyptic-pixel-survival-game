@@ -56,6 +56,19 @@ function objectList(prefix) {
 }
 
 export default {
+  ui() {
+    const keys = S.keys().filter((k) => k.startsWith('ui:') && !k.includes('|'));
+    const cols = O.cols || 10, cw = 64, ch = 46;
+    const g = canvas(cols * cw + 8, Math.ceil(keys.length / cols) * ch + 8);
+    g.fillStyle = '#1d1620'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    keys.forEach((k, i) => {
+      const x = 4 + (i % cols) * cw, y = 4 + Math.floor(i / cols) * ch;
+      const e = S.get(k);
+      g.drawImage(e.img, e.sx, e.sy, e.w, e.h, x + 16, y, 32, 32);
+      g.drawImage(e.img, e.sx, e.sy, e.w, e.h, x, y + 8, 16, 16);
+      g.font = '7px monospace'; g.fillStyle = '#c8bcc0'; g.textBaseline = 'top'; g.fillText(k.slice(3, 15), x, y + 35);
+    });
+  },
   gallery() {
     const list = objectList(O.prefix);
     const cols = O.cols || 12, cw = 3, ch = 4;

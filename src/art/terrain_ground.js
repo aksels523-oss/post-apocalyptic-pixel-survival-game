@@ -3,7 +3,7 @@
 // (tufts, pebbles, cracks...) placed strictly inside the cell, cut by a displaced corner field
 // (terrain_lib) and finished with edge rules: dark south lip, lit north/west rim, soft drop
 // shadow down-right, optional protrusions (grass blades, stray pebbles).
-import { P, PA, buf, toPx, wset, wget, wblend, stamp, stampW, stampC, stampSize, pfbm, tileField, FM, FE, WINT, rng, lerpC, over, fade } from './terrain_lib.js';
+import { P, PA, buf, toPx, wset, wget, wblend, stamp, stampW, stampC, stampSize, pfbm, tileField, FM, FE, WINT, rng, lerpC, over, fade, shadedRock } from './terrain_lib.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const SH = PA('#140c18', 0.3), SH2 = PA('#140c18', 0.13);
@@ -262,11 +262,11 @@ function sandMat() {
 }
 
 function crackedMat() {
-  const plate = P('dirt4'), hi = P('sand2'), shade = P('dirt3'), crack = P('dirt1');
+  const plate = P('dirt4'), hi = P('#d4aa70'), shade = P('#b08552'), crack = P('dirt2');
   return {
     key: 'cracked_earth', seed: 53, fill: 'dirt4', amp: 1.3, p: 2.5, noise: [[2, 0.5], [4, 0.4], [8, 0.2]], full: 6,
     base(t, r) {
-      const V = voronoi(r, 5, 4.5);
+      const V = voronoi(r, 4, 5.5);
       for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
         const i = y * 16 + x;
         if (V.edge[i]) { t[i] = crack; continue; }
@@ -327,16 +327,7 @@ function rockFloorMat() {
   const base = P('stn2'), hi = P('stn3'), shade = P('stn1'), crack = P('stn0'), lt = P('stn4');
   return {
     key: 'rock_floor', seed: 71, fill: 'stn2', amp: 1.2, p: 3, noise: [[2, 0.6], [4, 0.35]], full: 6,
-    base(t, r) {
-      const V = voronoi(r, 3, 6);
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-        const i = y * 16 + x;
-        if (V.edge[i]) { t[i] = crack; continue; }
-        const up = V.edge[(((y - 1) & 15) << 4) | x] || V.edge[(y << 4) | ((x - 1) & 15)];
-        const dn = V.edge[(((y + 1) & 15) << 4) | x] || V.edge[(y << 4) | ((x + 1) & 15)];
-        t[i] = up ? hi : dn ? shade : base;
-      }
-    },
+    base(t) { t.set(shadedRock(71, ['stn1', 'stn2', '#7d8797', 'stn3'], { crack: 'stn1', k: 0.8, t1: 0.08, t2: 0.24 })); },
     deco(t, r, ok, v, m) {
       const leg = { a: 'stn4', b: 'stn3', c: 'stn1', d: 'stn0' };
       const bits = [stamp(['ab', 'bd'], leg), stamp(['a', 'c'], leg), stamp(['b.', 'cb', '.d'], leg)];
@@ -385,11 +376,9 @@ function asphaltMat() {
         for (let x = x0; x < x0 + w; x++) for (let y = y0; y < y0 + 2; y++) { const q = r(); if (q < 0.7) t[y * 16 + x] = q < 0.45 ? c1 : c2; }
       };
       if (m === 15) {
-        if (v === 1 || v === 4) weeds(crackLine(7));
-        if (v === 2) crackLine(9);
-        if (v === 3) paint();
-        if (v === 5) { paint(); crackLine(5); }
-        if (v === 6) { const p = crackLine(8); weeds(p); weeds(p); }
+        if (v === 1) weeds(crackLine(7));
+        if (v === 3) crackLine(8);
+        if (v === 5) paint();
       } else if (v === 1) crackLine(5);
     },
     edge: { lip: lo, hi: P('stn2'), shadow: SH, shadow2: SH2 },
@@ -477,10 +466,8 @@ function iceMat() {
     key: 'ice', seed: 127, fill: 'wat5', amp: 1.3, noise: [[2, 0.6], [4, 0.4]], full: 6,
     base(t, r) {
       // long diagonal sheen streaks (periodic)
-      for (let k = 0; k < 2; k++) {
-        const o = Math.floor(r() * 16), len = 4 + Math.floor(r() * 4);
-        for (let s = 0; s < len; s++) { wset(t, o + s, k * 8 + 3 + s, s === 0 || s === len - 1 ? st : st2); }
-      }
+      { const o = Math.floor(r() * 16), len = 4;
+        for (let s = 0; s < len; s++) { wset(t, o + s, 5 + s, s === 0 || s === len - 1 ? st : st2); } }
       for (let k = 0; k < 3; k++) { const x = Math.floor(r() * 16), y = Math.floor(r() * 16); wset(t, x, y, P('#9fd2da')); wset(t, x + 1, y, P('#9fd2da')); }
     },
     deco(t, r, ok, v, m) {
@@ -498,6 +485,7 @@ function iceMat() {
 function pitMat() {
   const floor = P('dirt0'), floor2 = P('#2e1e1e'), wallHi = P('dirt3'), wall1 = P('dirt2'), wall2 = P('dirt1'), crumb = P('dirt1'), side = P('#4a3026');
   const H = 5;
+  const WALL = [0, 0, P('dirt2'), P('dirt2'), P('#6b4730'), P('dirt1')].map((v, i) => (i === 1 ? wallHi : v));
   return {
     key: 'pit', seed: 139, fill: 'dirt0', amp: 1.1, noise: [[2, 0.6], [4, 0.3]], full: 4,
     base(t, r) {
@@ -510,15 +498,18 @@ function pitMat() {
     },
     edge: { lip: P('dirt1'), hi: 0, shadow: 0, shadow2: 0 },
     inner(c, x, y, at) {
-      // north inner wall: rows just below an open boundary above (same cell only)
-      for (let k = 1; k <= H + 1 && y - k >= -1; k++) {
-        if (y - k >= 0 || k === 1) {
-          if (at(x, y - k) < 0) {
-            if (k === 1) return wallHi;
-            if (k === H + 1) return floor2;
-            const stripe = ((x * 7) % 5 === 0);
-            return k <= 3 ? (stripe ? wall2 : wall1) : (stripe ? floor : wall2);
-          }
+      // north inner wall: rows just below an open boundary above (looked up within this cell only,
+      // so walls never need to continue into the next cell)
+      for (let k = 1; k <= H + 2; k++) {
+        if (y - k < -1) break;
+        if (at(x, y - k) < 0) {
+          if (k > H) return k === H + 1 ? P('#24171a') : floor2;
+          const h = (x * 7 + 3) % 11;
+          if (k === 1) return wallHi;
+          if (k === 3 && h === 2) return P('con2');
+          if (k === 4 && h === 2) return P('con0');
+          if ((k === 2 || k === 4) && h === 6) return P('wood1');
+          return WALL[k];
         }
       }
       if (at(x - 1, y) < 0 || at(x + 1, y) < 0) return side;
@@ -582,7 +573,7 @@ export function registerGround(S) {
   const lushBase = lerpC(P('grn2'), P('grn3'), 0.55);
   const mats = [
     grassMat('grass', 11, { base: 'grn3', hi: 'grn4', tip: 'grn5', lo: 'grn2', deep: 'grn1' }, {
-      extra(t, r, ok, v) { if (v === 4) scatter(t, r, ok, flowers(['snow4'], 'grn2').slice(0, 1), 1); if (v === 7) scatter(t, r, ok, flowers(['yel3'], 'grn2').slice(1), 2); },
+      extra(t, r, ok, v) { if (v === 7) scatter(t, r, ok, flowers(['yel3', 'snow4'], 'grn2').slice(2), 1); },
     }),
     grassMat('grass_lush', 13, { base: lushBase, hi: 'grn3', tip: 'grn4', lo: 'grn2', deep: 'grn1' }, {
       blades: 8,
