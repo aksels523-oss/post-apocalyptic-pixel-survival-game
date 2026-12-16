@@ -10,6 +10,7 @@ import { Renderer } from '../render/renderer.js';
 import { Drop } from '../entities/entity.js';
 import { createEntity, registerEntity } from '../entities/registry.js';
 import { ITEM } from '../data/items.js';
+import { BLOCK_BY_ID } from '../data/blocks.js';
 import { DIFFICULTIES, START_KITS } from '../data/difficulty.js';
 import { CHUNK, CHUNK_SHIFT, TILE, SAVE_VERSION, MACHINE_HZ } from '../config.js';
 import { mulberry32 } from '../util/rng.js';
@@ -250,6 +251,7 @@ export class Game {
       if (f) { try { f.call(s, a, b, c); } catch (e) { this._sysErr(s, e); } }
     }
     if (name === 'drawWorldTop') this.fx.draw(a);
+    else if (name === 'drawOverlay') this.fx.drawTexts(a);
   }
   // Ask systems a question: first non-undefined answer wins.
   ask(name, a, b, c) {
@@ -428,5 +430,5 @@ export class Game {
     w.set('bhp', x, y, cur);
     return false;
   }
-  blockDef(id) { return this._blockDefs ? this._blockDefs[id] : null; }
+  blockDef(id) { return BLOCK_BY_ID[id] || null; }
 }

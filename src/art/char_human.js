@@ -207,7 +207,7 @@ export function composeHuman(spec, view, anim, frame, extra = null) {
   const X = {
     ib, P, spec, view, extra: extra || {},
     headX: 2 + P.hx, headY: 3 + P.by + P.hy, T: 11 + P.by,
-    thin: !!P.ghoul,
+    thin: !!P.ghoul, flash: !!(extra && extra.flash),
   };
   if (view === 'side') composeSide(X); else composeFront(X);
   ib.outline(OUT, false, isInk);

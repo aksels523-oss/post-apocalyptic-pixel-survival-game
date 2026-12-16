@@ -54,9 +54,9 @@ export const STYLES = {
     prog: { 0: [[3, 2], [5, 2], [1, 1], [4, 1]], 1: [[4, 2], [0, 1]], 3: [[0, 2], [1, 1], [5, 1]], 4: [[0, 2], [3, 1]], 5: [[3, 2], [0, 1]] },
     chordBars: [4, 4, 8], ext: 0.6, modEvery: [12, 24],
     sections: [
-      { id: 'pad', w: 2, bars: [8, 12], pad: 0.8, mel: 0.15, bell: 0.015 },
-      { id: 'notes', w: 2, bars: [8, 12], pad: 0.5, mel: 0.3 },
-      { id: 'still', w: 1, bars: [4, 8], pad: 0.6 },
+      { id: 'pad', w: 2, bars: [8, 12], pad: 1, mel: 0.15, bell: 0.015 },
+      { id: 'notes', w: 2, bars: [8, 12], pad: 0.85, mel: 0.3 },
+      { id: 'still', w: 1, bars: [4, 8], pad: 1 },
     ],
     rng: { mel: [62, 79], pad: [48, 62], bass: [36, 48], bell: [72, 84] },
     melBright: 2.5, notes: [1, 3],
@@ -76,7 +76,7 @@ export const STYLES = {
 };
 export const MUSIC_MOODS = Object.keys(STYLES);
 /** Output level per mood (calibrated with tools/audiotest.mjs to ~-24 dBFS RMS). */
-export const MOOD_LEVEL = { day: 1, night: 1, danger: 1, calm: 1, menu: 1 };
+export const MOOD_LEVEL = { day: 1.9, night: 1.45, danger: 2.5, calm: 3, menu: 1.9 };
 
 const PULSE_ACC = [1, 0.45, 0.6, 0.5, 0.85, 0.45, 0.65, 0.5];
 const STEPS = [[-2, 1], [-1, 3], [0, 0.6], [1, 3], [2, 1.4], [3, 0.5], [-3, 0.5], [4, 0.25], [-4, 0.25]];
@@ -214,7 +214,7 @@ export class Composer {
   }
   stepEvents(out, s8) {
     const S = this.S, r = this.r, sec = this.sec, t = this.t, lv = this.lvl, spb = this.spb();
-    const hum = () => (r() - 0.5) * 0.016;
+    const hum = () => Math.max(-t, (r() - 0.5) * 0.016);
     const ph = this.phrase;
     if (ph && ph.notes.length) {
       const k = this.step - ph.start, j = ph.motif.pos.indexOf(k);

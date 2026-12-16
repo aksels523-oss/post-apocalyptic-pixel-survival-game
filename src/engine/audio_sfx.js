@@ -357,7 +357,7 @@ export const SFX_LEVEL = {
   power_on: -10, power_off: -10, machine_done: -10,
 };
 /** Per-sound trim (dB) so measured peaks land on SFX_LEVEL — filled in from tools/audiotest.mjs measurements. */
-export const SFX_TRIM = {};
+export const SFX_TRIM = {ui_hover: 1, ui_click: 4, ui_open: 4, ui_close: 5, ui_error: 1.5, pickup: 7, craft: 4, place: 4, deconstruct: 4.5, chop: 5, mine: 5, dig: 5.5, fill: 5.5, till: 7, water_splash: 8.5, harvest: 12, plant: 7.5, belt_place: 7, hit: 4, hurt: 4.5, enemy_hurt: 4.5, enemy_die: 4, swing: 0, bow: 8.5, gun: 2, turret: 3, arc_zap: 7.5, ghoul_growl: -2, raider_shout: -0.5, dog_bark: 1, boar_grunt: -2, crow_caw: -5.5, wolf_howl: 1.5, door_open: 8.5, door_close: 4, eat: 6, drink: 1.5, sleep: 6, coins: 12, fishing_cast: 6, fishing_bite: 7.5, engine_start: -4, thunder: -2.5, step_grass: 9.5, step_hard: 3.5, step_snow: 9, step_water: 8, research_done: 6.5, objective_done: 2, level_up: 8.5, notify: 8.5, alarm: 7, power_on: 5.5, power_off: 5.5, machine_done: 7.5};
 /** Reverb send per sound (default 0.12); creatures / thunder / musical cues are a bit wetter. */
 const WET = { thunder: 0.45, wolf_howl: 0.4, crow_caw: 0.25, ghoul_growl: 0.22, raider_shout: 0.22, dog_bark: 0.2, research_done: 0.3, objective_done: 0.3, level_up: 0.3, sleep: 0.35, notify: 0.25, coins: 0.2, gun: 0.22, ui_hover: 0.04, ui_click: 0.05, step_grass: 0.06, step_hard: 0.06, step_snow: 0.06, step_water: 0.06 };
 export const sfxWet = (name) => WET[name] ?? 0.12;

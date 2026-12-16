@@ -23,7 +23,7 @@ const CRICKET_W = { clear: () => 1, fog: () => 0.6, rain: (I) => 0.3 * (1 - I), 
 // wind character per weather: [centre Hz, Q, gust depth]
 const WIND = { clear: [400, 1, 0.3], rain: [500, 0.9, 0.3], storm: [450, 0.8, 0.55], snow: [700, 3.2, 0.45], dust: [1000, 1.3, 0.5], fog: [300, 1, 0.2] };
 // calibration gain per layer (tools/audiotest.mjs)
-export const LAYER_GAIN = { hiss: 0.5, rumble: 0.4, drops: 0.5, dropsH: 0.45, wind: 1.2, grit: 0.25, air: 0.5 };
+export const LAYER_GAIN = { hiss: 0.16, rumble: 0.13, drops: 0.17, dropsH: 0.15, wind: 0.34, grit: 0.07, air: 0.11 };
 const LAYER_WET = { hiss: 0.1, rumble: 0.05, drops: 0.15, dropsH: 0.12, wind: 0.12, grit: 0.08, air: 0.05 };
 
 export class Ambience {
@@ -43,7 +43,7 @@ export class Ambience {
     const I = this.I, T = { hiss: 0, rumble: 0, drops: 0, dropsH: 0, wind: 0, grit: 0, air: 0 };
     switch (this.kind) {
       case 'rain': T.hiss = 0.3 + 0.7 * I; T.rumble = 0.15 + 0.5 * I; T.drops = 0.4 + 0.6 * I; T.dropsH = I * I; T.wind = 0.15 * I; T.air = 0.1; break;
-      case 'storm': T.hiss = 0.75 + 0.25 * I; T.rumble = 0.6 + 0.4 * I; T.drops = 0.7; T.dropsH = 0.7 + 0.3 * I; T.wind = 0.55 + 0.45 * I; break;
+      case 'storm': T.hiss = 0.6 + 0.2 * I; T.rumble = 0.5 + 0.3 * I; T.drops = 0.6; T.dropsH = 0.55 + 0.25 * I; T.wind = 0.45 + 0.35 * I; break;
       case 'snow': T.wind = 0.35 + 0.65 * I; T.air = 0.3; break;
       case 'dust': T.wind = 0.45 + 0.55 * I; T.grit = 0.3 + 0.7 * I; T.air = 0.2; break;
       case 'fog': T.air = 0.55 + 0.45 * I; T.wind = 0.08; break;
@@ -61,7 +61,7 @@ export class Ambience {
       if (tgt > 1e-4 && !L) L = this.L[name] = this.build(name, now);
       if (!L) continue;
       L.target = tgt;
-      if (tgt <= 1e-4) L.quietSince = now; else L.quietSince = Infinity;
+      if (tgt > 1e-4) L.quietSince = Infinity; else if (L.quietSince === Infinity) L.quietSince = now;
       rampParam(L.level.gain, tgt, now, tau);
     }
     const w = this.L.wind;
@@ -213,7 +213,7 @@ export class Ambience {
 
 // ---------------------------------------------------------------- continuous loops
 export const LOOP_NAMES = ['fire', 'machines', 'rover', 'rain_roof'];
-export const LOOP_GAIN = { fire: 0.9, machines: 0.8, rover: 0.8, rain_roof: 0.9 };
+export const LOOP_GAIN = { fire: 0.31, machines: 0.18, rover: 0.32, rain_roof: 0.33 };
 
 export class Loop {
   /** bus: { in|direct, wet } of the category the loop plays on. */
