@@ -1,6 +1,6 @@
 // Item icon toolkit (items art agent). Icons are authored as character rows (interior only);
 // the 1px ink outline is added automatically, the result is centred in 16x16 (icon) / 8x8 (mini).
-import { PAL, Px, col } from './core.js';
+import { PAL, Px, col, makeCanvas } from './core.js';
 
 // ---------------------------------------------------------------- ramps (dark -> light), PAL names
 export const RP = {
@@ -136,36 +136,56 @@ export function centre(p, size, id, dx = 0, dy = 0) {
 
 const lum = (v) => 0.299 * (v & 255) + 0.587 * ((v >>> 8) & 255) + 0.114 * ((v >>> 16) & 255);
 
-// Careful-ish 2:1 reduction of an (un-outlined) interior: 2x2 blocks with >=2 opaque px survive;
+// Careful-ish n:1 reduction of an (un-outlined) interior: nxn blocks at least half opaque survive;
 // colour = most frequent; ties resolved by light direction (top-left lighter, bottom-right darker).
-export function reduce(src) {
+export function reduce(src, n = 2) {
   const b = bbox(src);
   if (!b) return new Px(1, 1);
-  const ax = b.w % 2 ? b.x0 : b.x0, ay = b.h % 2 ? b.y0 : b.y0;
-  const bw = Math.ceil((b.x1 - ax + 1) / 2), bh = Math.ceil((b.y1 - ay + 1) / 2);
+  const ax = b.x0, ay = b.y0;
+  const bw = Math.ceil(b.w / n), bh = Math.ceil(b.h / n);
   const out = new Px(bw + 2, bh + 2);
   const cx = (b.x0 + b.x1 + 1) / 2, cy = (b.y0 + b.y1 + 1) / 2;
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
     const cs = [];
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-      const v = src.get(ax + bx * 2 + i, ay + by * 2 + j);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const v = src.get(ax + bx * n + i, ay + by * n + j);
       if (v >>> 24) cs.push(v);
     }
-    if (cs.length < 2) continue;
+    if (cs.length * 2 < n * n) continue;
     const cnt = new Map();
     for (const v of cs) cnt.set(v, (cnt.get(v) || 0) + 1);
     let best = 0;
-    for (const n of cnt.values()) if (n > best) best = n;
+    for (const k of cnt.values()) if (k > best) best = k;
     const tied = [...cnt.keys()].filter((v) => cnt.get(v) === best);
     let pick = tied[0];
     if (tied.length > 1) {
-      const d = (ax + bx * 2 + 1 - cx) + (ay + by * 2 + 1 - cy);
+      const d = (ax + bx * n + n / 2 - cx) + (ay + by * n + n / 2 - cy);
       tied.sort((p, q) => lum(p) - lum(q));
       pick = d < 0 ? tied[tied.length - 1] : tied[0];
     }
     out.d[(by + 1) * out.w + bx + 1] = pick;
   }
   return out;
+}
+
+// 8x8 mini from an already registered (outlined) icon entry {img,sx,sy,w,h}: strip the dark outer
+// outline, reduce to fit a 6x6 interior, re-outline, centre.
+export function miniFromEntry(e, id) {
+  const c = makeCanvas(e.w, e.h);
+  c.getContext('2d').drawImage(e.img, e.sx, e.sy, e.w, e.h, 0, 0, e.w, e.h);
+  const p = Px.fromCanvas(c);
+  const src = p.d.slice();
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
+    const v = src[y * p.w + x];
+    if (!(v >>> 24) || lum(v) > 60) continue;
+    const t = (i, j) => i < 0 || j < 0 || i >= p.w || j >= p.h || !(src[j * p.w + i] >>> 24);
+    if (t(x - 1, y) || t(x + 1, y) || t(x, y - 1) || t(x, y + 1)) p.d[y * p.w + x] = 0;
+  }
+  const b = bbox(p);
+  if (!b) return new Px(8, 8);
+  const m = reduce(p, Math.max(2, Math.ceil(Math.max(b.w, b.h) / 6)));
+  m.outline(INK);
+  return centre(m, 8, 'im:' + id);
 }
 
 // def: { rows, leg, mat?, fx?, mini?, miniFx?, miniLeg?, miniMat?, outline?, post?(p,pad), dx, dy, mdx, mdy }

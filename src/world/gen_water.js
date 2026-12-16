@@ -55,25 +55,25 @@ export function makeWater(ctx) {
     for (let j = Math.floor((ya - 40) / LS); j <= Math.floor((yb + 40) / LS); j++)
       for (let i = Math.floor((xa - 40) / LS); i <= Math.floor((xb + 40) / LS); i++) {
         const L = lakeCell(i, j);
-        if (L && L.x + L.r * 1.32 + 2 >= xa && L.x - L.r * 1.32 - 2 <= xb && L.y + L.r * 1.32 + 2 >= ya && L.y - L.r * 1.32 - 2 <= yb) out.push(L);
+        if (L && L.x + L.r * 1.45 + 2 >= xa && L.x - L.r * 1.45 - 2 <= xb && L.y + L.r * 1.45 + 2 >= ya && L.y - L.r * 1.45 - 2 <= yb) out.push(L);
       }
     for (let j = Math.floor((ya - 12) / PS); j <= Math.floor((yb + 12) / PS); j++)
       for (let i = Math.floor((xa - 12) / PS); i <= Math.floor((xb + 12) / PS); i++) {
         const L = pondCell(i, j);
-        if (L && L.x + L.r * 1.32 + 2 >= xa && L.x - L.r * 1.32 - 2 <= xb && L.y + L.r * 1.32 + 2 >= ya && L.y - L.r * 1.32 - 2 <= yb) out.push(L);
+        if (L && L.x + L.r * 1.45 + 2 >= xa && L.x - L.r * 1.45 - 2 <= xb && L.y + L.r * 1.45 + 2 >= ya && L.y - L.r * 1.45 - 2 <= yb) out.push(L);
       }
     const L = planLake;
-    if (L.x + L.r * 1.32 + 2 >= xa && L.x - L.r * 1.32 - 2 <= xb && L.y + L.r * 1.32 + 2 >= ya && L.y - L.r * 1.32 - 2 <= yb) out.push(L);
+    if (L.x + L.r * 1.45 + 2 >= xa && L.x - L.r * 1.45 - 2 <= xb && L.y + L.r * 1.45 + 2 >= ya && L.y - L.r * 1.45 - 2 <= yb) out.push(L);
     return out;
   }
   function lakeLevel(x, y, list) {
     let lv = 0, sh = NaN;
     for (let n = 0; n < list.length; n++) {
       const L = list[n];
-      const dx = x - L.x, dy = y - L.y, d2 = dx * dx + dy * dy, lim = L.r * 1.32 + 2;
+      const dx = x - L.x, dy = y - L.y, d2 = dx * dx + dy * dy, lim = L.r * 1.45 + 2;
       if (d2 > lim * lim) continue;
-      if (sh !== sh) sh = fbm(nShape, x / 21, y / 21, 2);
-      const re = L.r * (1 + 0.28 * sh), d = Math.sqrt(d2);
+      if (sh !== sh) sh = fbm(nShape, x / 26, y / 26, 2);
+      const re = L.r * (1 + 0.4 * sh), d = Math.sqrt(d2);
       let l = 0;
       if (d < re) l = L.r > 5.5 && d < re - Math.max(1.6, re * 0.33) ? 3 : 2;
       else if (d < re + 1.6) l = 1;
@@ -84,20 +84,21 @@ export function makeWater(ctx) {
 
   // ---- rivers ----
   // lattice values at (gx, gy) multiples of 4: [contour value, width, presence mask]
+  const OX = (hash2(5, 1, S) % 200000) - 100000 + 0.5, OY = (hash2(5, 2, S) % 200000) - 100000 + 0.5;
   function riverGrid(gx, gy, out, o) {
     const w1x = 60 * nRw1(gx / 280, gy / 280) + 10 * nRw3(gx / 55, gy / 55);
     const w1y = 60 * nRw2(gx / 280, gy / 280) + 10 * nRw4(gx / 55, gy / 55);
-    out[o] = fbm(nR, (gx + w1x) / 1100, (gy + w1y) / 1100, 2);
+    out[o] = fbm(nR, (gx + w1x + OX) / 1100, (gy + w1y + OY) / 1100, 2);
     out[o + 1] = 5 + 2.3 * nRW(gx / 480, gy / 480);
     out[o + 2] = nRM(gx / 900, gy / 900);
   }
   // level offset chosen so no river runs through the spawn area
   let C = 0;
   {
-    const g = new Float64Array(12);
-    riverGrid(0, 0, g, 0); riverGrid(4, 0, g, 3); riverGrid(0, 4, g, 6);
-    const gr = Math.max(GMIN, Math.hypot((g[3] - g[0]) / 4, (g[6] - g[0]) / 4));
-    if (Math.abs(g[0]) / gr < 75) C = g[0] >= 0 ? g[0] - 75 * gr : g[0] + 75 * gr;
+    const g = new Float64Array(15);
+    riverGrid(0, 0, g, 0); riverGrid(32, 0, g, 3); riverGrid(-32, 0, g, 6); riverGrid(0, 32, g, 9); riverGrid(0, -32, g, 12);
+    const gr = Math.max(GMIN, Math.hypot((g[3] - g[6]) / 64, (g[9] - g[12]) / 64));
+    if (Math.abs(g[0]) / gr < 80) C = clamp(g[0] >= 0 ? g[0] - 80 * gr : g[0] + 80 * gr, -0.15, 0.15);
   }
   const rv = { d: 1e9, hw: 0 };
   // distance (tiles) to the river centre line + half width, from the 4 lattice corners

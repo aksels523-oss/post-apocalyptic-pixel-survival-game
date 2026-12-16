@@ -172,21 +172,18 @@ export function glowcap(v, lit = true) {
 // ---------------------------------------------------------------- cactus
 const CACT = ramp(mixc('grn0', 'blu0', 0.2), 'grn1', 'grn2', 'grn3', 'grn4');
 function barrel(p, cx, cy, rx, ry, seed) {
+  const r = rand(seed);
   for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
     const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
     if (dx * dx + dy * dy > 1) continue;
     let l = 0.08 + 0.92 * lam(dx * 0.95, dy * 0.85);
-    // vertical ribs: ridge columns lighter, grooves darker
-    const rib = Math.round((x + 0.5 - cx) / rx * 3);
-    const ridge = Math.abs((x + 0.5 - cx) / rx * 3 - rib) < 0.22;
-    if (!ridge) l -= 0.12;
+    // ribs follow lines of longitude, so they converge at the top like a real barrel cactus
+    const u = Math.max(-1, Math.min(1, dx / Math.sqrt(Math.max(0.06, 1 - dy * dy))));
+    const f = (Math.asin(u) / Math.PI) * 6 + 0.5, fr = f - Math.floor(f);
+    const ridge = fr < 0.3;
+    if (ridge) l += 0.2; else if (fr > 0.55 && fr < 0.85) l -= 0.2;
     p.set(x, y, CACT[quant(l, [0.16, 0.36, 0.6, 0.84])]);
-  }
-  // spines: light dots along ridges
-  const r = rand(seed);
-  for (let k = -3; k <= 3; k++) {
-    const x = Math.round(cx + (k / 3) * rx * 0.9 - 0.5);
-    for (let y = Math.floor(cy - ry + 1); y < cy + ry - 1; y += 2 + Math.floor(r() * 2)) if (isOp(p, x, y) && r() < 0.7) p.set(x, y, C.sand4);
+    if (ridge && fr > 0.1 && fr < 0.22 && (y & 1) === 0 && dy > -0.75 && r() < 0.45) p.set(x, y, C.sand4);   // spines on ridges
   }
 }
 export function cactus(v) {
@@ -233,24 +230,27 @@ export function spineweed(v) {
 // ---------------------------------------------------------------- dead bush / dry scrub
 export function deadBush(v) {
   const W = 18, H = 16;
-  const p = px(W, H), b = px(W, H);
+  const p = px(W, H);
   const r = rand(600 + v * 19);
   const cx = 9, cy = 14;
-  const n = [9, 11, 8][v % 3];
+  const twigs = [];
+  const n = [6, 7, 5][v % 3];
   for (let i = 0; i < n; i++) {
-    const a = UP + (i / (n - 1) - 0.5) * 2.6 + (r() - 0.5) * 0.3;
-    const len = 5 + r() * 5;
-    const x1 = cx + Math.cos(a) * len, y1 = cy + Math.sin(a) * len * 0.85;
-    b.line(cx, cy, x1, y1, C.dead2);
-    // forks
-    const fx = cx + Math.cos(a) * len * 0.6, fy = cy + Math.sin(a) * len * 0.6 * 0.85;
-    b.line(fx, fy, fx + Math.cos(a - 0.7) * 2.5, fy + Math.sin(a - 0.7) * 2.5, C.dead3);
-    b.line(fx, fy, fx + Math.cos(a + 0.7) * 2.5, fy + Math.sin(a + 0.7) * 2.5, C.dead1);
+    const a = UP + (i / (n - 1) - 0.5) * 2.2 + (r() - 0.5) * 0.25;
+    const len = 6 + r() * 4;
+    const x1 = cx + Math.cos(a) * len, y1 = cy + Math.sin(a) * len * 0.9;
+    twigs.push([cx, cy, x1, y1, i]);
+    const fx = cx + Math.cos(a) * len * 0.55, fy = cy + Math.sin(a) * len * 0.55 * 0.9;
+    const side = r() < 0.5 ? -0.75 : 0.75;
+    twigs.push([fx, fy, fx + Math.cos(a + side) * 3, fy + Math.sin(a + side) * 3, i]);
+    if (r() < 0.6) twigs.push([x1, y1, x1 + Math.cos(a - side) * 2, y1 + Math.sin(a - side) * 2, i]);
   }
-  // a few dry leaves clinging
-  for (let i = 0; i < 4; i++) { const x = 4 + Math.floor(r() * 10), y = 5 + Math.floor(r() * 6); if (isOp(b, x, y)) { b.set(x, y, C.dry3); b.set(x + 1, y, C.dry2); } }
-  outline(b, C.dead0);
-  groundShadow(p, 9, 14, 6, 1.4, 0.25);
+  const b = px(W, H);
+  for (const [x0, y0, x1, y1] of twigs) b.line(x0 + 1, y0 + 1, x1 + 1, y1 + 1, C.dead1);     // shadow twin (down-right)
+  for (const [x0, y0, x1, y1, i] of twigs) b.line(x0, y0, x1, y1, x1 < cx ? C.dead4 : i & 1 ? C.dead3 : C.dead2);
+  for (const [, , x1, y1] of twigs) if (r() < 0.4) { b.set(x1, y1, C.dry3); b.set(x1 + 1, y1, C.dry2); }
+  b.rect(8, 13, 3, 2, C.dead1); b.set(8, 13, C.dead2);
+  groundShadow(p, 9.5, 14, 6, 1.4, 0.25);
   p.blit(b);
   return { p, ax: 9, ay: 15 };
 }
@@ -306,12 +306,12 @@ function cropCorn(s) {
   const stalk = s === 4 ? [C.dry1, C.dry2, C.dry3] : [C.grn1, C.grn2, C.grn3];
   for (let y = base - h; y <= base; y++) { b.set(8, y, stalk[1]); if (s >= 2) b.set(9, y, stalk[0]); }
   const leafCols = s === 4 ? [mixc('grn1', 'dry1', 0.5), mixc('grn2', 'dry2', 0.6), 'dry3'].map((c) => ramp(c)[0]) : [C.grn1, C.grn2, C.grn3];
-  const nl = [0, 3, 5, 7, 7][s];
+  const nl = [0, 2, 4, 5, 5][s];
   for (let i = 0; i < nl; i++) {
-    const y = base - 1 - Math.round((i / Math.max(1, nl)) * h * 0.85);
+    const y = base - 2 - Math.round((i / Math.max(1, nl)) * h * 0.78);
     const side = i & 1 ? 1 : -1;
-    const len = Math.round(4 + (s >= 2 ? 3 : 0) - i * 0.3);
-    blade(b, side > 0 ? 9 : 8, y, len, UP + side * 1.0, side * 0.12, leafCols, 2);
+    const len = s === 1 ? 4 : Math.round(8.5 - i * 0.5);
+    blade(b, side > 0 ? 9 : 8, y, len, UP + side * 0.4, side * 0.2, leafCols, 1);
   }
   if (s >= 3) { // tassel
     const ty = base - h;
@@ -332,7 +332,7 @@ function cropWheat(s) {
   const r = rand(90 + s);
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1) - 0.5, l = Math.round(len - Math.abs(t) * 3 + r() * 2);
-    const pts = blade(b, Math.round(8 + t * 4), base, l, UP + t * 0.7, t * 0.04 + (s === 4 ? 0.03 : 0), cols);
+    const pts = blade(b, Math.round(8 + t * 5), base, l, UP + t * 0.38, t * 0.03 + (s === 4 ? 0.025 : 0), cols);
     if (s >= 3) { // ears of grain
       const [x, y] = pts[pts.length - 1];
       const ec = s === 4 ? [C.yel2, C.amb3, C.sand3] : [C.grn3, C.grn4, C.dry4];

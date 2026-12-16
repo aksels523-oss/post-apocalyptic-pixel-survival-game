@@ -42,35 +42,46 @@ function barbedWire() {
     p.set(7, 9, K.rust2); p.set(11, 14, K.rust2);
   }, (out) => shR(out, 0, 16, 16, 3, 0.2));
 }
-// ---------------------------------------------------------------- gun turret (16x28, T12, 8 directions)
-const DIR8 = [0, 1, 2, 3, 4, 5, 6, 7].map((d) => d * Math.PI / 4); // 0=E then clockwise on screen
-export const TURRET_TIPS = DIR8.map((a) => [Math.round(8 + Math.cos(a) * 8.5), Math.round(12 + Math.sin(a) * 6.5) - 12]);
-function turretGun(d) {
+// ---------------------------------------------------------------- gun turret (16x28, T12)
+// rot 0..3 = aim E,S,W,N. frames 0-3 = idle (scanner blink), 4-7 = firing (recoil + muzzle flash).
+const DIR4 = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+export const TURRET_TIPS = DIR4.map((a) => [Math.round(8 + Math.cos(a) * 8.5), Math.round(12 + Math.sin(a) * 6.5) - 12]);
+function turretGun(rot, f) {
   return build(16, 28, (p) => {
-    const a = DIR8[d], ca = Math.cos(a), sa = Math.sin(a);
+    const a = DIR4[rot], ca = Math.cos(a), sa = Math.sin(a);
+    const firing = f >= 4, rec = firing && (f & 1) ? 1 : 0;
     // base: sandbag ring + steel pedestal
     p.ellipse(8, 22.5, 7, 3.5, K.dry2); p.ellipse(8, 22, 6.5, 2.8, K.dry3);
     for (let x = 2; x < 15; x += 3) { p.set(x, 21, K.dry4); p.set(x + 1, 24, K.dry1); }
     rect(p, 5, 15, 6, 7, ST[1]); vl(p, 5, 15, 21, ST[2]); hl(p, 5, 10, 15, ST[3]);
-    // ammo box
     rect(p, 11, 19, 4, 3, K.grn1); hl(p, 11, 14, 19, K.grn2); p.set(12, 20, K.amb2);
+    const L = 8 - rec;
     const barrel = () => {
-      for (let t = 2; t <= 8; t += 0.5) {
+      for (let t = 2; t <= L; t += 0.5) {
         const x = 8 + ca * t, y = 12 + sa * t * 0.76;
         p.set(Math.round(x), Math.round(y), ST[1]);
         p.set(Math.round(x - sa * 0.9), Math.round(y + ca * 0.9 * 0.76 - 0.5), ST[3]);
       }
-      const tx = Math.round(8 + ca * 8.5), ty = Math.round(12 + sa * 6.5);
-      p.set(tx, ty, K.ink1);
+    };
+    const flash = () => {
+      if (!firing || !(f & 1)) return;
+      const tx = 8 + ca * (L + 1.5), ty = 12 + sa * (L + 1.5) * 0.76;
+      p.ellipse(tx, ty, 1.6, 1.6, K.amb3); p.set(Math.round(tx), Math.round(ty), K.amb4);
+      p.set(Math.round(tx + ca * 2), Math.round(ty + sa * 1.5), K.amb2);
+      p.set(Math.round(tx - sa * 2), Math.round(ty + ca * 1.5), K.amb2); p.set(Math.round(tx + sa * 2), Math.round(ty - ca * 1.5), K.amb2);
     };
     const back = sa < -0.1;
-    if (back) barrel();
-    // head (dome) with a sensor eye toward the aim direction
+    if (back) { barrel(); flash(); }
     p.ellipse(8, 12, 4.6, 3.6, ST[2]); p.ellipse(7.5, 11, 3.5, 2.4, ST[3]); p.set(6, 10, ST[4]); p.set(7, 10, ST[4]);
     hl(p, 4, 12, 14, ST[1]); hl(p, 5, 11, 15, ST[0]);
+    // scanner eye (blinks while idle)
     const ex = Math.round(8 + ca * 3), ey = Math.round(12 + sa * 2.2);
-    if (sa > -0.6) { p.set(ex, ey, K.red3); p.set(ex, ey - 1, K.red4); }
-    if (!back) barrel();
+    const lit = firing || f === 0 || f === 2;
+    if (sa > -0.6) { p.set(ex, ey, lit ? K.red3 : K.red1); p.set(ex, ey - 1, lit ? K.red4 : K.red2); }
+    else { p.set(8, 13, lit ? K.red3 : K.red1); }
+    if (!back) { barrel(); flash(); }
+    // spent casing
+    if (firing && (f & 1) === 0) p.set(rot === 2 ? 12 : 3, 16 - (f >> 1), K.amb3);
   }, (out) => shE(out, 8.5, 23.5, 7, 2.5, 0.25));
 }
 // ---------------------------------------------------------------- arc turret / tesla coil (32x56, T24, 4 frames)
@@ -262,9 +273,9 @@ export const DEF_PAINT = {
 export function registerDefense(S, add) {
   for (let f = 0; f < 2; f++) add('spike_trap', 0, f, spikeTrap(f), 0);
   add('barbed_wire', 0, 0, barbedWire(), 4);
-  for (let d = 0; d < 8; d++) add('turret_gun', 0, d, turretGun(d), 12);
-  for (let f = 0; f < 4; f++) add('turret_arc', 0, f, turretArc(f), 24);
-  S.add('s:turret_arc:0:off', turretArc(0, true), 0, 24);
+  for (let r = 0; r < 4; r++) for (let f = 0; f < 8; f++) add('turret_gun', r, f, turretGun(r, f), 12);
+  for (let f = 0; f < 4; f++) { const t = turretArc(f); for (let r = 0; r < 4; r++) add('turret_arc', r, f, t, 24); }
+  const ta = turretArc(0, true); for (let r = 0; r < 4; r++) S.add(`s:turret_arc:${r}:off`, ta, 0, 24);
   add('floodlight', 0, 0, floodlight(false), 24); S.add('s:floodlight:0:off', floodlight(true), 0, 24);
   add('trade_post', 0, 0, tradePost(), 18);
   for (let f = 0; f < 4; f++) add('radio_station', 0, f, radioStation(f), 26);

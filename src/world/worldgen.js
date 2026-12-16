@@ -1,7 +1,8 @@
 // TODO (worldgen):
 // - [x] gen_urban.js: settlement sites, highways, city/suburb street grids + blocks, outposts
 // - [x] gen_pois.js: survivor/raider camps, caches, lore sites, terminals, farms
-// - [ ] tools/mapview.mjs + full tests/unit/worldgen.test.mjs
+// - [x] tools/mapview.mjs (overview / biome / close-up PNGs) + tests/unit/worldgen.test.mjs (8 tests pass)
+// - [ ] optional polish: more building variety, bridges with railings, seasonal tweaks
 //
 // Procedural, infinite world generator. Deterministic and chunk-order independent: every value is
 // a pure function of (seed, world coords); multi-chunk features come from global feature grids.
@@ -21,7 +22,7 @@ import { makeOres } from './gen_ores.js';
 import { makeUrban } from './gen_urban.js';
 import { makePois } from './gen_pois.js';
 
-const OUT_THR = { [BI.meadow]: 0.3, [BI.forest_dead]: 0.24, [BI.pines]: 0.15, [BI.tundra]: 0.08, [BI.wasteland]: 0.26 };
+const OUT_THR = { [BI.meadow]: 0.3, [BI.forest_dead]: 0.24, [BI.pines]: 0.17, [BI.tundra]: 0.2, [BI.wasteland]: 0.26 };
 const T = 1024;
 
 export function createWorldgen(seedIn = 1) {
@@ -106,7 +107,7 @@ export function createWorldgen(seedIn = 1) {
         if (fd > 0.62) g = G.dirt;
         else if (fd < -0.72 && h > 0.1) g = G.gravel;
         else if (m > 0.3 && fd < -0.5) g = G.moss;
-        if (lat < -195 && smooth(-195, -260, lat) + 0.35 * fn > 0.55) { g = G.snow; l = 2; }
+        if (lat < -215 && smooth(-215, -290, lat) + 0.35 * fn > 0.55) { g = G.snow; l = 2; }
         if (lat > 230) { const dr = smooth(230, 300, lat); if (dr + 0.35 * fn > 0.62) { g = G.cracked_earth; l = 0; } else if (dr > 0.3) l = 1; }
         break;
       case BI.city: g = fd > 0.55 ? G.dirt : fd < -0.6 ? G.gravel : m > 0.3 && fd < -0.25 ? G.moss : G.grass; l = m > 0 ? 2 : 1; break;
@@ -126,7 +127,7 @@ export function createWorldgen(seedIn = 1) {
       case BI.canyons: l = 0; g = fd > 0.5 ? G.sand : fd < -0.45 ? G.rock_floor : G.cracked_earth; break;
       case BI.pines:
         g = G.snow;
-        if (lat > -315 && smooth(-315, -240, lat) + 0.4 * fn > 0.55) g = G.grass;
+        if (lat > -290 && smooth(-215, -290, lat) + 0.35 * fn <= 0.55) g = G.grass;
         else if (fd < -0.65) g = G.gravel; else if (fd > 0.72) g = G.moss;
         break;
       case BI.tundra: l = 1; g = G.snow; if (fd < -0.58) g = G.gravel; else if (fd > 0.7 && h > 0) g = G.rock_floor; break;
@@ -309,7 +310,7 @@ export function createWorldgen(seedIn = 1) {
     let dens;
     switch (b) {
       case BI.meadow: dens = 0.02 + 0.78 * smooth(0.08, 0.42, ff + 0.08 * fn); break;
-      case BI.pines: dens = 0.05 + 0.75 * smooth(-0.15, 0.25, ff + 0.08 * fn); break;
+      case BI.pines: dens = 0.08 + 0.84 * smooth(-0.3, 0.15, ff + 0.08 * fn); break;
       case BI.forest_dead: dens = 0.06 + 0.7 * smooth(-0.25, 0.2, ff + 0.08 * fn); break;
       case BI.tundra: dens = 0.004 + 0.3 * smooth(0.3, 0.6, ff); break;
       case BI.city: dens = 0.03 + 0.12 * smooth(0.2, 0.5, ff); break;

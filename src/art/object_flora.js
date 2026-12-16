@@ -292,11 +292,12 @@ function berryCluster(p, x, y, res, W) {
 }
 export function bush(v, kind = 'green') {
   const W = 20, H = 18;
-  const S = BUSH_SHAPES[v % BUSH_SHAPES.length];
+  const berryish = kind === 'berry' || kind === 'picked';   // berry variants share one shape so :picked matches
+  const S = BUSH_SHAPES[berryish ? 0 : v % BUSH_SHAPES.length];
   const sh = px(W, H); groundShadow(sh, 10.5, 14.5, 8, 2.4, SHADOW_A);
   const cn = px(W, H);
   const pal = kind === 'dry' ? FOL.dry : kind === 'berry' || kind === 'picked' ? FOL.berry : FOL.bush;
-  const res = canopy(cn, S.map(([x, y, r]) => ({ x, y: y + 0.5, r })), pal, { seed: 3 + v * 5 + (kind === 'dry' ? 50 : 0), ...CAN, bump: 1.2, bumpW: 3.3, th: [0.2, 0.38, 0.58, 0.78] });
+  const res = canopy(cn, S.map(([x, y, r]) => ({ x, y: y + 0.5, r })), pal, { seed: berryish ? 3 : 3 + v * 5 + (kind === 'dry' ? 50 : 0), ...CAN, bump: 1.2, bumpW: 3.3, th: [0.2, 0.38, 0.58, 0.78] });
   if (kind === 'snow') {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const k = y * W + x;

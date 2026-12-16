@@ -16,6 +16,16 @@ import { CHUNK, CHUNK_SHIFT, TILE, SAVE_VERSION, MACHINE_HZ } from '../config.js
 import { mulberry32 } from '../util/rng.js';
 import { Actions } from './actions.js';
 import { Fx } from './fx.js';
+import { Crafting } from './crafting.js';
+import { Build } from './build.js';
+import { Controller } from './controller.js';
+import { registerCoreActions } from './core_actions.js';
+import { RECIPE } from '../data/recipes.js';
+import { S } from '../art/core.js';
+import '../entities/player.js';
+
+// Sound names used by core code -> names the audio module knows.
+const SFX_ALIAS = { ui_deny: 'ui_error', rotate: 'ui_click', place_soft: 'place', pickup_build: 'deconstruct', paint: 'ui_click', break: 'mine' };
 
 registerEntity('drop', (o) => {
   const d = new Drop(o.x, o.y, o.it ? o.it.id : 'scrap', o.it ? o.it.n : 1, o.it && o.it.d);
@@ -58,7 +68,16 @@ export class Game {
     this.flags = {};             // misc persistent flags (tutorial steps, unlocks...)
     this.knownStations = new Set(); // station types ever built (build menu auto-craft)
     this.stats = { built: 0, mined: 0, crafted: 0, killed: 0, days: 0 };
+    this.unlocks = new Set();      // research keys unlocked (recipes with r.unlock)
+    this.crafting = new Crafting(this);
+    this.build = new Build(this);
+    this.controller = new Controller(this);
+    registerCoreActions(this);
     this._tmp = [];
+  }
+  _resetSession() {
+    this.crafting.reset(); this.build.cancel(); this.controller.reset(); this.fx.clear();
+    this.timeScale = 1; this.saveTimer = 0; this.pauseReasons.delete('dead');
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -84,7 +103,8 @@ export class Game {
     this.worldId = opts.id;
     this.difficulty = DIFFICULTIES[opts.difficulty] || DIFFICULTIES.balanced;
     this.world = this._makeWorld(opts.seed, opts.worldgen);
-    this.playTime = 0; this.flags = {}; this.knownStations = new Set(); this.chunkSeq = 0;
+    this.playTime = 0; this.flags = {}; this.knownStations = new Set(); this.chunkSeq = 0; this.unlocks = new Set();
+    this._resetSession();
     this.stats = { built: 0, mined: 0, crafted: 0, killed: 0, days: 0 };
     this.meta = { id: opts.id, name: opts.name, seed: opts.seed, difficulty: this.difficulty.key, created: Date.now(), look: opts.look };
     this._makeSystems();
@@ -120,6 +140,9 @@ export class Game {
     this.playTime = meta.played || 0;
     this.flags = meta.flags || {};
     this.knownStations = new Set(meta.stations || []);
+    this.unlocks = new Set(meta.unlocks || []);
+    this._resetSession();
+    this.crafting.load(meta.craft, RECIPE);
     this.stats = { built: 0, mined: 0, crafted: 0, killed: 0, days: 0, ...(meta.stats || {}) };
     this._makeSystems();
     const pj = meta.player || {};
@@ -148,6 +171,7 @@ export class Game {
   makePlayer(json) {
     const e = createEntity({ t: 'player', ...json }, this);
     if (!e) throw new Error('player entity type not registered');
+    e.onSpill = (slots) => this.spawnDrops(e.x, e.y, slots);
     return e;
   }
 
@@ -170,7 +194,7 @@ export class Game {
       created: this.meta.created || Date.now(), look: this.player ? this.player.look : this.meta.look,
       day: w.day, t: Math.round(w.t * 100) / 100, nextId: w.nextId, played: Math.round(this.playTime), chunkSeq: this.chunkSeq,
       player: this.player ? this.player.toJSON() : null, sys, pois, explored: [...w.explored].slice(-4000),
-      flags: this.flags, stations: [...this.knownStations], stats: this.stats,
+      flags: this.flags, stations: [...this.knownStations], stats: this.stats, unlocks: [...this.unlocks], craft: this.crafting.save(),
     };
   }
   // Contents of a chunk for saving: structures whose origin is in it, and persistent entities
@@ -211,6 +235,7 @@ export class Game {
     w.t += sdt;
     // player control first
     if (this.controller) this.controller.update(dt);
+    this.crafting.update(sdt);
     // systems
     for (const s of this.systems) if (s.update) { try { s.update(this, sdt); } catch (e) { this._sysErr(s, e); } }
     this.machineAcc += sdt;
@@ -251,7 +276,7 @@ export class Game {
       if (f) { try { f.call(s, a, b, c); } catch (e) { this._sysErr(s, e); } }
     }
     if (name === 'drawWorldTop') this.fx.draw(a);
-    else if (name === 'drawOverlay') this.fx.drawTexts(a);
+    else if (name === 'drawOverlay') { this.build.drawOverlay(a); this.fx.drawTexts(a); this._drawHover(a); }
   }
   // Ask systems a question: first non-undefined answer wins.
   ask(name, a, b, c) {
@@ -303,8 +328,9 @@ export class Game {
   toast(text, opts = {}) { if (this.ui) this.ui.toast(text, opts); }
   sfx(name, opts = {}) {
     if (!this.audio) return;
-    try { this.audio.play(name, opts); } catch (e) { /* audio is optional */ }
+    try { this.audio.play(SFX_ALIAS[name] || name, opts); } catch (e) { /* audio is optional */ }
   }
+  iconUrl(key) { return S.has(key) ? S.icon(key) : ''; }
   // Sound at a world position (tile units)
   sfxAt(name, x, y, opts = {}) { this.sfx(name, { ...opts, x, y }); }
   // Give items to the player; overflow is dropped at their feet. Returns amount added to inventory.
@@ -396,6 +422,7 @@ export class Game {
     target.hp = 0; target.dead = true;
     if (target.onDeath) target.onDeath(this, source, opts);
     this.events.emit('death', target, source, opts);
+    if (target === this.player) this.onPlayerDeath();
     if (target !== this.player && !target.keepOnDeath) target.removed = true;
   }
 
@@ -431,4 +458,88 @@ export class Game {
     return false;
   }
   blockDef(id) { return BLOCK_BY_ID[id] || null; }
+
+  // Outline the tile under the pointer when an action is available there.
+  _drawHover(r) {
+    const c = this.controller;
+    if (!c.hover || !c.hover.res || this.build.active()) return;
+    const t = c.hover.t, ctx = r.ctx;
+    ctx.strokeStyle = c.hover.res.info.disabled ? 'rgba(255,106,90,0.7)' : 'rgba(255,244,220,0.55)';
+    ctx.lineWidth = 1;
+    if (t.ent) { const e = t.ent; ctx.strokeRect(Math.round(e.x * 16 + r.ox) - 6.5, Math.round(e.y * 16 + r.oy) - 18.5, 13, 20); return; }
+    const s = t.struct;
+    if (s) ctx.strokeRect(s.x * 16 + r.ox + 0.5, s.y * 16 + r.oy + 0.5, s.w * 16 - 1, s.h * 16 - 1);
+    else ctx.strokeRect(t.x * 16 + r.ox + 0.5, t.y * 16 + r.oy + 0.5, 15, 15);
+  }
+
+  // ------------------------------------------------------------------ eating & items
+  // Eat/drink/use the item in inventory slot i.
+  consume(i) {
+    const p = this.player, s = p.inv.slots[i];
+    if (!s) return false;
+    const d = ITEM[s.id];
+    if (!d || !d.food) return false;
+    if (this.ask('beforeConsume', s.id) === false) return false;
+    const f = d.food, st = p.stats;
+    if (f.hunger) st.hunger = Math.max(0, Math.min(100, st.hunger + f.hunger));
+    if (f.thirst) st.thirst = Math.max(0, Math.min(100, st.thirst + f.thirst));
+    if (f.energy) st.energy = Math.max(0, Math.min(100, st.energy + f.energy));
+    if (f.stamina) st.stamina = Math.max(0, Math.min(100, st.stamina + f.stamina));
+    if (f.health) { if (f.health > 0) p.hp = Math.min(p.maxHp, p.hp + f.health); else this.hurt(p, -f.health, null, { pierce: true, noKnock: true }); }
+    if (f.warm) st.warmth = Math.min(100, st.warmth + f.warm);
+    p.inv.removeAt(i, 1);
+    if (d.returns) this.giveItem(d.returns, 1, null, { silent: true });
+    p.swing(0.25);
+    this.sfx(f.thirst && !f.hunger ? 'drink' : d.cat === 'med' ? 'craft' : 'eat');
+    this.events.emit('consumed', s.id);
+    return true;
+  }
+  // Pick the best food for whatever need is lowest (F key).
+  eatBest() {
+    const p = this.player, st = p.stats;
+    const hurt = p.hp < p.maxHp * 0.5;
+    let best = -1, bs = 0;
+    for (let i = 0; i < p.inv.size; i++) {
+      const s = p.inv.slots[i]; if (!s) continue;
+      const f = ITEM[s.id] && ITEM[s.id].food; if (!f) continue;
+      if ((f.health || 0) < 0) continue;
+      let score = Math.min(f.hunger || 0, 100 - st.hunger) * (st.hunger < 60 ? 1.5 : 0.5) + Math.min(f.thirst || 0, 100 - st.thirst) * (st.thirst < 60 ? 1.5 : 0.5) + (hurt ? (f.health || 0) * 2 : 0) + Math.min(f.energy || 0, 100 - st.energy) * 0.3;
+      score -= (ITEM[s.id].value || 1) * 0.05;
+      if (score > bs) { bs = score; best = i; }
+    }
+    if (best < 0) { this.toast(this.difficulty.needs ? 'Nothing good to eat or drink' : 'You are not hungry'); return false; }
+    return this.consume(best);
+  }
+
+  // ------------------------------------------------------------------ fainting
+  onPlayerDeath() {
+    const p = this.player;
+    this.setPaused('dead', true);
+    this.events.emit('playerDied');
+    this.toast('You fainted…', { kind: 'bad', time: 4 });
+    return p;
+  }
+  respawn() {
+    const p = this.player, w = this.world;
+    if (this.difficulty.death === 'bag') {
+      const slots = p.inv.slots.filter(Boolean).map((s) => ({ ...s }));
+      if (slots.length) {
+        const bag = this.spawnDrop(p.x, p.y, 'big_pack', 1, null, { noScatter: true, pickDelay: 2 });
+        if (bag) { bag.bag = slots; bag.item = { id: 'big_pack', n: 1 }; bag.isBag = true; }
+        p.inv.slots.fill(null); p.inv.changed();
+        this.flags.lastBag = { x: Math.round(p.x), y: Math.round(p.y), day: w.day };
+      }
+    }
+    let x = p.spawnX, y = p.spawnY;
+    if (p.bed) { const s = w.structAt(p.bed.x, p.bed.y); if (s && s.def.kind === 'bed') { x = s.x + s.w / 2; y = s.y + s.h + 0.5; } else p.bed = null; }
+    p.x = x; p.y = y;
+    if (w.collides(p.x, p.y, p.r, p)) { for (let r = 1; r < 6; r++) { let ok = false; for (let a = 0; a < 8 && !ok; a++) { const nx = x + Math.cos(a * 0.785) * r, ny = y + Math.sin(a * 0.785) * r; if (!w.collides(nx, ny, p.r, p)) { p.x = nx; p.y = ny; ok = true; } } if (ok) break; } }
+    p.dead = false; p.hp = p.maxHp * 0.6; p.kx = p.ky = 0;
+    p.stats.hunger = Math.max(p.stats.hunger, 50); p.stats.thirst = Math.max(p.stats.thirst, 50); p.stats.energy = Math.max(p.stats.energy, 50); p.stats.stamina = 100; p.stats.warmth = 50;
+    this.controller.reset();
+    this.camera.follow(p.x, p.y, 0, true);
+    this.setPaused('dead', false);
+    this.events.emit('playerRespawned');
+    this.saveSoon(1);
+  }
 }

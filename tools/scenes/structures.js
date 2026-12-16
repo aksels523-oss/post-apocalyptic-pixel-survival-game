@@ -5,5 +5,10 @@
 import { O, RI, canvas, label, gridMap, blob, drawGround, drawBlockAt } from '../scene_util.js';
 import { S } from '../../src/art/core.js';
 export default {
-  // myscene() { const g = canvas(320, 200); ... },
+  // terraformer frames side by side on grass: --frame ignored
+  terra() {
+    const g = canvas(5 * 84 + 4, 140);
+    g.fillStyle = '#4f8f3f'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    for (let i = 0; i < 5; i++) S.draw(g, i < 4 ? `s:terraformer:0:${i * 2}` : 's:terraformer:0:off', 2 + i * 84, 4 + 48);
+  },
 };
