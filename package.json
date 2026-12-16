@@ -1,0 +1,19 @@
+{
+  "name": "melimos",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/unit/*.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@fontsource/pixelify-sans": "^5.3.1",
+    "esbuild": "^0.24.2"
+  },
+  "type": "module",
+  "private": true
+}

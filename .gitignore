@@ -1,0 +1,10 @@
+# dependencies
+node_modules/
+# build output and preview renders
+dist/
+out/
+# logs, local env and OS files
+*.log
+.env
+.env.*
+.DS_Store
