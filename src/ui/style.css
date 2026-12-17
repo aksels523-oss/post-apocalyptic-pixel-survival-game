@@ -3,7 +3,8 @@
   --text: #efe6d8; --dim: #a99c8f; --accent: #f0b45a; --accent2: #c9822f; --tech: #48d8c8;
   --good: #8fd06a; --bad: #ff6a5a; --warn: #ffcf5c; --slot: 40px; --font: 'Pixelify Sans', ui-monospace, monospace;
 }
-* { box-sizing: border-box; }
+/* the pixel font's fi and fl ligatures draw as an "A" ("first" read "Arst"): no ligatures anywhere */
+* { box-sizing: border-box; font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #120d14; color: var(--text); font-family: var(--font); font-size: 15px; -webkit-font-smoothing: none; }
 body { user-select: none; -webkit-user-select: none; }
 #app { position: fixed; inset: 0; }
@@ -53,6 +54,10 @@ label { color: var(--dim); font-size: 13px; }
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #3b2f42, 0 0 0 6px var(--ink), 0 10px 30px rgba(0,0,0,0.5); }
 .panel.wide { max-width: min(980px, calc(100vw - 24px)); width: 100%; }
 .panel.small { max-width: 420px; }
+/* fit: the panel's list takes the room that is left, so it never scrolls inside a scrolling panel */
+.panel.fit .panel-body { display: flex; flex-direction: column; min-height: 0; }
+.panel.fit .panel-body > .col { flex: 1 1 auto; min-height: 0; }
+.panel.fit .panel-body > .col > .scroll { flex: 1 1 auto; min-height: 96px; max-height: none !important; }
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; background: var(--bg2); border-bottom: 2px solid var(--ink); }
 .panel-title { font-size: 18px; color: #fff4dc; letter-spacing: 0.5px; }
 .panel-body { padding: 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hi) var(--bg); }

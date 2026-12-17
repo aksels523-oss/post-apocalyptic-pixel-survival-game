@@ -164,7 +164,7 @@ class Research {
     if (this.cur) tier = RESEARCH_BY[this.cur].tier;
     let cur = null;
     const panel = {
-      id: 'research', title: 'Research', icon: 'ui:research', wide: true,
+      id: 'research', title: 'Research', icon: 'ui:research', wide: true, cls: 'fit',
       build() {
         cur = self._cur();
         const tabs = h('div', { class: 'tabs' });
