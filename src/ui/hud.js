@@ -122,7 +122,7 @@ export class Hud {
     if (ic !== this._cic) { this._cic = ic; this.clockIcon.replaceChildren(icon(ic, 1)); }
     const wic = wInfo && wInfo.icon ? wInfo.icon : '';
     if (wic !== this._wic) { this._wic = wic; this.weatherIcon.replaceChildren(wic ? icon(wic, 1) : ''); this.weatherIcon.title = wInfo ? wInfo.name : ''; }
-    const muted = g.audio ? g.audio.muted : true;
+    const muted = g.audio && g.audio.isMuted ? g.audio.isMuted() : true;
     if (muted !== this._muted) { this._muted = muted; this.muteBtn.replaceChildren(icon(muted ? 'ui:sound_off' : 'ui:sound_on', 2)); }
     // hotbar
     if (p.inv.rev !== this._hotRev || p.hot !== this._hotSel || force) {

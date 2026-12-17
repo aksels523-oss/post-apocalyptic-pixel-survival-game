@@ -27,6 +27,7 @@ export class Controller {
   update(dt) {
     const g = this.game, inp = g.input, p = g.player, w = g.world;
     if (!p || p.dead) { inp.clicked = false; return; }
+    if (p.sleeping) return; // the survival system wakes you on any key or click
     const typing = inp.textFocused();
     // ---- hotbar & zoom
     for (let i = 1; i <= 10; i++) if (inp.hit('hot' + i)) this.selectHot(i - 1);

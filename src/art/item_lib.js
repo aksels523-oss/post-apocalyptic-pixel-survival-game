@@ -207,6 +207,8 @@ export function makeItem(id, def) {
   } else {
     m = reduce(interior);
     m.outline(INK);
+    const b = bbox(m);
+    if (b && (b.w > 8 || b.h > 8)) { m = reduce(interior, 3); m.outline(INK); }
   }
   const mini = centre(m, 8, 'im:' + id, def.mdx || 0, def.mdy || 0);
   return { icon, mini };

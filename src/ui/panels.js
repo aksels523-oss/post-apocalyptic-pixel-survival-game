@@ -17,7 +17,7 @@ const STATION_NAMES = { hand: 'by hand', workbench: 'Workbench', anvil: 'Anvil',
 const GEAR_ICONS = { head: 'ui:armor', body: 'ui:armor', feet: 'ui:armor', back: 'ui:bag', light: 'ui:fire' };
 
 // Live-updating helper: re-render slots when any watched inventory changes.
-function watch(ui, panel, invs) {
+export function watch(ui, panel, invs) {
   const revs = () => invs.map((v) => (v ? v.rev + ':' + v.size : '')).join('|');
   let last = revs();
   const prev = panel.update;
@@ -76,7 +76,7 @@ export function inventoryPanel(game) {
       const gear = h('div', { class: 'col' }, ...EQUIP_SLOTS.map((slot, i) => h('div', { class: 'row' },
         ui.slot(p.gear, i, { accept: (id) => ITEM[id] && ITEM[id].wear && ITEM[id].wear.slot === slot, quickMove: qm, placeholder: GEAR_ICONS[slot], emptyTip: `${slot[0].toUpperCase() + slot.slice(1)} slot` }),
         h('span', { class: 'dim' }, slot))));
-      const stats = h('div', { class: 'kv' }, 'Armour', String(p.armor), 'Warmth', '+' + p.warmthGear, 'Cooling', '+' + p.coolGear, 'Bag slots', String(p.inv.size - HOTBAR));
+      const stats = h('div', { class: 'kv' }, ...['Armour', String(p.armor), 'Warmth', '+' + p.warmthGear, 'Cooling', '+' + p.coolGear, 'Bag slots', String(p.inv.size - HOTBAR)].map((t) => h('span', null, t)));
       const left = h('div', { class: 'col', style: { alignItems: 'center', minWidth: '170px' } }, prev, h('div', { class: 'row', style: { alignItems: 'flex-start' } }, gear), stats);
       const trash = h('div', { class: 'slot', title: 'Trash: drop an item here to destroy it', onclick: (e) => { e.stopPropagation(); if (ui.hand) { game.toast(`Destroyed ${ui.hand.n} ${itemName(ui.hand.id)}`); ui.setHand(null); game.sfx('deconstruct'); } } }, icon('ui:trash', 2));
       const right = h('div', { class: 'col' },

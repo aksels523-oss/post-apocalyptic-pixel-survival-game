@@ -96,7 +96,7 @@ export class UI {
     this.panelLayer.append(panel.el);
     this.panelLayer.classList.add('active');
     if (panel.pauses !== false) this.game.setPaused('panel:' + panel.id, true);
-    this.hideTip();
+    this.hideTip(); this.setHint(null);
     if (this.game.sfx) this.game.sfx('ui_open');
     return panel;
   }

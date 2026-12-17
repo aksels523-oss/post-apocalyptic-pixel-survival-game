@@ -225,7 +225,7 @@ export class Renderer {
   // ------------------------------------------------------------------ frame
   render(dt) {
     const game = this.game, w = game.world, cam = game.camera;
-    this.t += dt;
+    this.t += dt; this.dtLast = dt;
     this.frameNo = (this.frameNo || 0) + 1;
     this.resize();
     const ctx = this.ctx;

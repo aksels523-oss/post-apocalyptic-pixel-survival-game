@@ -5,6 +5,7 @@
 import { O, RI, canvas, label, gridMap, blob, drawGround, drawBlockAt } from '../scene_util.js';
 import { S } from '../../src/art/core.js';
 import { hash2 } from '../../src/util/rng.js';
+import { STRUCTURES } from '../../src/data/structures.js';
 
 // Ground: real terrain if the terrain module registered it, else a flat stand-in.
 function ground(g, W, H, kind = 'grass', ox = 0, oy = 0) {
@@ -56,6 +57,18 @@ function drawBelts(g, key, list, fr, ox = 0, oy = 0) {
 }
 
 export default {
+  // Logs every missing s:key:rot:frame / i:key for logistics, production, power (except research_terminal).
+  mcoverage() {
+    canvas(16, 16);
+    const miss = [];
+    let n = 0;
+    for (const st of STRUCTURES) {
+      if (!['logistics', 'production', 'power'].includes(st.cat) || st.key === 'research_terminal') continue;
+      for (let r = 0; r < (st.rotates ? 4 : 1); r++) for (let f = 0; f < (st.art.frames || 1); f++) { n++; if (!S.has(`s:${st.key}:${r}:${f}`)) miss.push(`s:${st.key}:${r}:${f}`); }
+      if (!S.has('i:' + st.key)) miss.push('i:' + st.key);
+    }
+    console.log('[coverage] checked', n, 'sprite keys; missing:', miss.length ? miss.join(' ') : 'none');
+  },
   // Belt test bench: CW + CCW loops for both belt tiers, S-bends, all straight directions.
   beltlab() {
     const W = 26, H = 16;
@@ -86,6 +99,43 @@ export default {
     ['conveyor', 'conveyor_fast'].forEach((k, ki) => ['s', 'l', 'r'].forEach((sh, si) => {
       for (let f = 0; f < 8; f++) S.draw(g, `s:${k}:${rot}:${sh}:${f}`, 2 + f * 18, 2 + (ki * 3 + si) * 18);
     }));
+  },
+  // Logistics pieces: splitters/sorters (4 rots, frame from --frame), tunnels in/out, junction, arms (rot x frame).
+  logi() {
+    const W = 22, H = 13, fr = O.frame || 0;
+    const g = canvas(W * 16, H * 16);
+    ground(g, W, H);
+    for (let r = 0; r < 4; r++) {
+      S.draw(g, `s:splitter:${r}:${fr % 4}`, (1 + r * 2) * 16, 2 * 16);
+      S.draw(g, `s:filter_splitter:${r}:${fr % 4}`, (1 + r * 2) * 16, 4 * 16);
+      S.draw(g, `s:belt_tunnel:${r}:0`, (10 + r * 2) * 16, 2 * 16);
+      S.draw(g, `s:belt_tunnel:${r}:1`, (10 + r * 2) * 16, 4 * 16);
+      for (let f = 0; f < 4; f++) for (const [k, ki] of [['arm', 0], ['arm_fast', 1], ['filter_arm', 2]]) {
+        S.draw(g, `s:${k}:${r}:${f}`, (1 + f * 2 + ki * 7) * 16 - (ki ? 0 : 0), (7 + r * 1.5) * 16 | 0);
+      }
+    }
+    // junction with crossing belts
+    for (let x = 17; x < 21; x++) if (x !== 19) S.draw(g, `s:conveyor:0:s:${fr % 8}`, x * 16, 3 * 16);
+    for (let y = 1; y < 6; y++) if (y !== 3) S.draw(g, `s:conveyor:1:s:${fr % 8}`, 19 * 16, y * 16);
+    S.draw(g, 's:junction:0:0', 19 * 16, 3 * 16);
+  },
+  // Production + power machines at --frame N (rotating ones in all 4 rotations).
+  prod() {
+    const W = 27, H = 17, fr = O.frame || 0;
+    const g = canvas(W * 16, H * 16);
+    ground(g, W, H);
+    const fixed = ['smelter', 'electric_smelter', 'fabricator', 'fabricator_mk2', 'mixer', 'auto_kitchen', 'bio_reactor'];
+    fixed.forEach((k, i) => S.draw(g, `s:${k}:0:${fr % 4}`, (1 + i * 3) * 16, 2 * 16));
+    S.draw(g, `s:refinery:0:${fr % 4}`, 22 * 16, 2 * 16);
+    for (let r = 0; r < 4; r++) {
+      S.draw(g, `s:burner_drill:${r}:${fr % 4}`, (1 + r * 3) * 16, 7 * 16);
+      S.draw(g, `s:electric_drill:${r}:${fr % 4}`, (14 + r * 3) * 16, 7 * 16);
+      S.draw(g, `s:pumpjack:${r}:${fr % 6}`, (1 + r * 3) * 16, 12 * 16);
+    }
+    const pw = [['burner_generator', 4], ['solar_panel', 1], ['battery_bank', 1]];
+    pw.forEach(([k, n], i) => S.has(`s:${k}:0:0`) && S.draw(g, `s:${k}:0:${fr % n}`, (14 + i * 3) * 16, 12 * 16));
+    if (S.has('s:wind_turbine:0:0')) S.draw(g, `s:wind_turbine:0:${fr % 4}`, 23 * 16, 13 * 16);
+    if (S.has('s:power_pole:0:0')) S.draw(g, 's:power_pole:0:0', 24 * 16, 13 * 16), S.draw(g, 's:power_tower:0:0', 25 * 16, 13 * 16);
   },
   // One small loop of each tier for all 8 frames side by side (check motion + seams).
   beltframes() {
