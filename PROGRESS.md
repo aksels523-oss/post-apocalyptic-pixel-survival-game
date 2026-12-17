@@ -9,34 +9,28 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 3)
+## Status (checkpoint 6, commit 8ce5aa9)
+The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory` (Playwright; screenshots in `out/smoke`).
+
 | Area | Files | State |
 |---|---|---|
-| Data registries | `src/data/*` | done (items, recipes, structures, blocks, objects, ground, floors, ores, biomes, mobs, loot, research, difficulty) |
-| Lore & writing | `src/data/lore.js` | done (notes, radio, settler names/traits/lines, trader, tips, dog names, intro/ending) |
-| Engine basics | `src/engine/{events,loop,input,camera}.js` | done |
-| Audio | `src/engine/audio*.js` | done: 55 synthesized sounds, music, ambience; muted by default (`Audio.init(); Audio.setMuted(false)` on a click); engine calls `update(dt)` + `listener(x,y)` per frame |
-| Save | `src/save/{codec,storage,save}.js` | done (cloud db → IndexedDB → localStorage → memory; export/import) |
-| World model | `src/world/{chunk,world,structure,path}.js` | done |
-| Worldgen | `src/world/gen_*.js` | in progress (fields, water, names, buildings written; `worldgen.js` entry still missing) |
-| Renderer | `src/render/{dualgrid,renderer}.js` | written, untested in game |
-| Game hub | `src/game/{game,actions,fx,crafting,build,core_actions}.js`, `src/entities/player.js` | written, not yet run; controller next |
-| Art: terrain | `src/art/terrain*.js` | nearly done |
-| Art: structures | `src/art/struct_*.js` | basics/furniture/decor/farming done; defense + special left |
-| Art: machines | `src/art/machine_*.js` | belts/logistics done; production + power left |
-| Art: items | `src/art/item_*.js` | resources done; food, gear, intermediates, wear left |
-| Art: objects/UI | `src/art/object_*.js`, `ui_icons.js` | plants done; rocks/ruins/props + UI icons in progress |
-| Art: characters | `src/art/char_*.js` | done: `characterSprite(spec, dir, anim, frame)` (dir name or 0..3), `mobSprite`, `dogSprite`, rover, fx; no baked shadows |
-| Gameplay systems | `src/systems/*` | not started (factory, creatures, people, nature) |
-| UI, stealth, boot, build | `src/ui/{ui,hud}.js`, `style.css`; `src/main.js`, `tools/build.mjs` | framework + HUD written; panels, title, main, build tool next |
+| Data, lore, audio, save, world model, worldgen, renderer | `src/data`, `src/engine`, `src/save`, `src/world`, `src/render` | done |
+| All art (terrain, objects, structures, machines, items, characters, UI icons) | `src/art/*` | done (3079 sprites, about 320 ms) |
+| Engine core: actions, controller, build mode, crafting, player | `src/game/*`, `src/entities/*` | done |
+| UI: title, worlds, settings, panels, HUD, stealth (panic notes page, mute, dim, auto-pause) | `src/ui/*`, `src/main.js` | done |
+| Survival (needs, temperature, sleep, campfires) | `src/systems/survival.js` | done |
+| Weather (7 kinds, climates, lightning) | `src/systems/weather.js` | done |
+| Terrain + farming (dig, fill, flood, till, water, plant, fertilize, fish, terraformer) | `src/systems/terrain.js` | done |
+| Creatures + combat (wildlife, ghouls, raiders, pets, turrets, traps, raids) | `src/systems/creatures.js` | done |
+| Factory + power (belts, sorters, tunnels, arms, drills, machines, grid, wires) | `src/systems/factory.js` | done |
+| Research (terminals, research screen T, blueprints) | `src/systems/research.js` | done |
+| People: settlers, trader caravans, radio, journal, colony, objectives + ending, rover | `src/systems/people.js` | next |
 
 ## Next steps (in order)
-1. Finish art + worldgen + audio (agents, max 3 at a time).
-2. Engine core: `actions.js`, `fx.js`, player entity, controller (click-to-act, auto-tool, click-to-walk),
-   building/placement, crafting, `main.js`, `index.html`, UI framework + HUD + title + stealth, `tools/build.mjs`.
-3. Systems (wave 2): factory+power+research, creatures+combat+raids, people (settlers, pet, trader, radio,
-   goals), nature (weather, needs, farming, terrain ops, rooms).
-4. Playtest with Playwright, fix, polish. 5. Publish the artifact + standalone HTML.
+1. `people.js` (menuPanel answers for 'journal' and 'colony'; settler/trader entities; radio; goals to the Terraformer ending).
+2. Rover vehicle. 3. UI/stealth polish pass. 4. Longer playtests (farm, sleep, raid, save/load) and fixes.
+5. Publish the claude.ai artifact (read the artifacts guide first) and keep `dist/index.html` as the offline file.
 
 ## Working rules
 * Commit + push a checkpoint after every milestone (and before starting agents).
