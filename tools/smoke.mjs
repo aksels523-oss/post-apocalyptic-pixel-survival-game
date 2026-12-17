@@ -184,6 +184,114 @@ if (steps.includes('people')) {
   console.log('ending open:', await page.evaluate(() => window.__melimos.game.ui.isOpen('ending')));
   await page.keyboard.press('Escape');
 }
+if (steps.includes('life')) {
+  // A longer stretch of ordinary play, driven by real clicks on tiles: farming, sleeping, a raid,
+  // fainting, then save -> quit -> load and a full page reload, comparing the world before and after.
+  const tileXY = (x, y) => page.evaluate(([x, y]) => { const c = window.__melimos.game.camera; return [((x + 0.5) * 16 - c.left) * c.scale / c.dpr, ((y + 0.5) * 16 - c.top) * c.scale / c.dpr]; }, [x, y]);
+  const clickTile = async (x, y, wait = 900) => { const [sx, sy] = await tileXY(x, y); await page.mouse.move(sx, sy); await page.waitForTimeout(60); await page.mouse.click(sx, sy); await page.waitForTimeout(wait); };
+  const hold = async (id) => {
+    const i = await page.evaluate((id) => window.__melimos.game.player.inv.slots.findIndex((s, i) => i < 10 && (id ? s && s.id === id : !s)), id);
+    if (i < 0) return false;
+    await page.keyboard.press(i === 9 ? 'Digit0' : 'Digit' + (i + 1)); await page.waitForTimeout(120); return true;
+  };
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const setup = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    w.t = (8 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840 + 840; p.hp = p.maxHp; p.invulnerable = true;
+    g.ui.closeAll && g.ui.closeAll();
+    const X = Math.floor(p.x), Y = Math.floor(p.y);
+    for (let y = Y - 4; y <= Y + 4; y++) for (let x = X - 5; x <= X + 5; x++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setObj(x, y, 0); w.set('block', x, y, 0); w.setGround(x, y, 1); }
+    w.setGround(X - 2, Y, 8);                       // a puddle of shallow water to fill the can
+    p.x = X + 0.5; p.y = Y + 0.5; g.camera.follow(p.x, p.y, 0, true);
+    p.inv.slots.fill(null); p.inv.changed();
+    for (const [id, n] of [['hoe', 1], ['seed_potato', 3], ['watering_can', 1], ['bed', 1], ['outpost_flag', 1], ['bread', 5]]) if (n) g.giveItem(id, n);
+    return { X, Y, ground: w.ground(X + 1, Y), slots: p.inv.slots.slice(0, 6).map((s) => s && s.id) };
+  });
+  const { X, Y } = setup;
+  await hold('hoe'); await clickTile(X + 1, Y, 1800);
+  const tilled = await ev(([x, y]) => window.__melimos.game.world.ground(x, y), [X + 1, Y]);
+  await hold('seed_potato'); await clickTile(X + 1, Y, 1000);
+  await hold('watering_can'); await clickTile(X - 2, Y, 1200); await clickTile(X + 1, Y, 1200);
+  const farm1 = await ev(([x, y]) => { const w = window.__melimos.game.world; return { ground: w.ground(x, y), obj: w.obj(x, y), od: w.odata(x, y), can: JSON.stringify((window.__melimos.game.player.inv.slots.find((s) => s && s.id === 'watering_can') || {}).d || null) }; }, [X + 1, Y]);
+  // let the crop grow: the terrain system's own hourly tick, 70 game hours
+  const grown = await ev(([x, y]) => { const g = window.__melimos.game, w = g.world; let h = 0; for (; h < 90 && (w.odata(x, y) & 7) < 4; h++) g.sys.terrain._hour(g); return { hours: h, stage: w.odata(x, y) & 7 }; }, [X + 1, Y]);
+  await hold(null);
+  const potatoes0 = await ev(() => window.__melimos.game.player.inv.count('potato'));
+  await clickTile(X + 1, Y, 1600);
+  const harvest = await ev(([x, y]) => { const g = window.__melimos.game, w = g.world; return { potatoes: g.player.inv.count('potato'), seeds: g.player.inv.count('seed_potato'), obj: w.obj(x, y), drops: w.entities.filter((e) => e.kind === 'drop').map((e) => e.item && e.item.id).join(',') }; }, [X + 1, Y]);
+  console.log('farm', JSON.stringify({ tilled, ...farm1, grown, potatoes0, harvest }));
+  await shot('18-farm');
+  // build: flag and bed placed by clicking with them held
+  await hold('outpost_flag'); await clickTile(X + 3, Y - 2, 700);
+  await hold('bed'); await clickTile(X + 3, Y + 1, 700);
+  await ev(() => window.__melimos.game.build.cancel());
+  const built = await ev(([x, y]) => { const w = window.__melimos.game.world; const f = w.structAt(x + 3, y - 2), b = w.structAt(x + 3, y + 1); return { flag: f && f.key, bed: b && b.key }; }, [X, Y]);
+  // sleep at night in the bed
+  await ev(() => { const g = window.__melimos.game, w = g.world; w.t = Math.floor((w.t + 7 * 35) / 840) * 840 + (22.5 - 7) * 35; for (const e of w.entities) if (e.kind === 'mob') e.removed = true; });
+  await hold(null);
+  const d0 = await ev(() => window.__melimos.game.world.day);
+  await clickTile(X + 3, Y + 1, 200);
+  for (let i = 0; i < 20 && !(await ev(() => window.__melimos.game.player.sleeping)); i++) await page.waitForTimeout(200);
+  const slept = await ev(() => window.__melimos.game.player.sleeping);
+  for (let i = 0; i < 30; i++) { if (!(await ev(() => window.__melimos.game.player.sleeping))) break; await page.waitForTimeout(500); }
+  const sleep = await ev(() => { const g = window.__melimos.game, w = g.world, p = g.player; return { hour: +w.hour.toFixed(1), day: w.day, bed: !!p.bed, energy: Math.round(p.stats.energy), timeScale: g.timeScale }; });
+  console.log('sleep', JSON.stringify({ built, slept, d0, ...sleep }));
+  await shot('19-morning');
+  // a raid on the outpost, with a gun turret by the flag
+  const raid0 = await ev(([x, y]) => {
+    const g = window.__melimos.game, w = g.world, C = g.sys.creatures;
+    const tur = w.addStructure('turret_gun', x + 5, y - 2, 0); tur.ins.add('bullet', 40);
+    C.raid.next = w.day; C.raid.warned = false; C.raid.active = false;
+    w.t = Math.floor((w.t + 7 * 35) / 840) * 840 + (17.5 - 7) * 35;
+    return { next: C.raid.next, flag: !!C._flag() };
+  }, [X, Y]);
+  await page.waitForTimeout(800);
+  const warned = await ev(() => window.__melimos.game.sys.creatures.raid.warned);
+  await ev(() => { const w = window.__melimos.game.world; w.t += (21.7 - 17.5) * 35; });
+  await page.waitForTimeout(800);
+  const raid1 = await ev(() => { const g = window.__melimos.game, w = g.world; const r = w.entities.filter((e) => e.kind === 'mob' && e.raid && !e.removed); return { active: g.sys.creatures.raid.active, raiders: r.length, near: r.map((e) => Math.round(Math.hypot(e.x - g.player.x, e.y - g.player.y))) }; });
+  await page.waitForTimeout(6000);
+  const raid2 = await ev(() => { const g = window.__melimos.game, w = g.world; const r = w.entities.filter((e) => e.kind === 'mob' && e.raid && !e.removed); const tur = [...w.structs.values()].find((s) => s.key === 'turret_gun'); return { raiders: r.length, near: r.map((e) => Math.round(Math.hypot(e.x - g.player.x, e.y - g.player.y))), bullets: tur ? tur.ins.count('bullet') : -1, killed: g.stats.killed || 0 }; });
+  await shot('20-raid');
+  await ev(() => { const w = window.__melimos.game.world; w.t = Math.floor((w.t + 7 * 35) / 840) * 840 + 840 + (5.2 - 7) * 35; });
+  await page.waitForTimeout(800);
+  const raid3 = await ev(() => { const g = window.__melimos.game, w = g.world; return { active: g.sys.creatures.raid.active, left: w.entities.filter((e) => e.kind === 'mob' && e.raid && !e.removed).length, next: g.sys.creatures.raid.next, day: w.day }; });
+  console.log('raid', JSON.stringify({ raid0, warned, raid1, raid2, raid3 }));
+  // fainting and waking up in bed
+  await ev(() => { const g = window.__melimos.game, p = g.player; p.invulnerable = false; g.hurt(p, 9999, null); });
+  await page.waitForTimeout(1500);
+  const dead = await ev(() => { const g = window.__melimos.game; return { dead: g.player.dead, panel: g.ui.isOpen('dead'), paused: [...g.pauseReasons] }; });
+  await shot('21-fainted');
+  await page.locator('.panel .row.end .btn.primary').last().click(); await page.waitForTimeout(800);
+  const woke = await ev(([x, y]) => { const g = window.__melimos.game, p = g.player; return { dead: p.dead, hp: Math.round(p.hp), atBed: Math.hypot(p.x - (x + 3.5), p.y - (y + 3.5)) < 2.5, paused: [...g.pauseReasons], inv: p.inv.slots.filter(Boolean).length, bags: g.world.entities.filter((e) => e.isBag).length }; }, [X, Y]);
+  console.log('faint', JSON.stringify({ dead, woke }));
+  // save -> quit to title -> load, then a full page reload, comparing the world each time
+  const snap = () => ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    const near = w.structsIn(Math.floor(p.x) - 24, Math.floor(p.y) - 24, Math.floor(p.x) + 24, Math.floor(p.y) + 24).map((s) => s.key).sort().join(',');
+    const inv = [...p.inv.totals()].sort().map(([k, n]) => k + 'x' + n).join(',');
+    return { id: g.worldId, x: +p.x.toFixed(1), y: +p.y.toFixed(1), hp: Math.round(p.hp), day: w.day, hour: Math.round(w.hour), inv, near, unlocks: g.unlocks.size, bed: !!p.bed, raidNext: g.sys.creatures.raid.next, goals: (g.sys.people.done || []).length, kind: window.__melimos.app.saves.kind };
+  });
+  const before = await snap();
+  await ev(() => window.__melimos.app.quitToTitle());
+  await page.waitForTimeout(1200);
+  await ev((id) => window.__melimos.app.play(id), before.id);
+  await page.waitForFunction(() => window.__melimos.game.running, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const after = await snap();
+  await ev(() => window.__melimos.game.saveNow('reload-test'));
+  await page.reload();
+  await page.waitForSelector('.screen:not(.hidden) .btn', { timeout: 30000 });
+  const listed = await ev(async (id) => (await window.__melimos.app.saves.listWorlds()).some((w) => w.id === id), before.id);
+  await ev((id) => window.__melimos.app.play(id), before.id);
+  await page.waitForFunction(() => window.__melimos && window.__melimos.game.running, null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const reloaded = await snap();
+  const diff = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => `${k}: ${JSON.stringify(a[k])} -> ${JSON.stringify(b[k])}`);
+  console.log('roundtrip', JSON.stringify({ kind: before.kind, listed, quitLoad: diff(before, after), pageReload: diff(before, reloaded), structsNear: before.near.split(',').length }));
+  await shot('22-reloaded');
+}
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no console errors');

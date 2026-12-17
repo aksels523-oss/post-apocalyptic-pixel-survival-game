@@ -267,7 +267,8 @@ export class Mob extends Entity {
   }
   onDeath(game, source) {
     game.rollDrops(this.x, this.y, this.def.drops);
-    game.stats.killed = (game.stats.killed || 0) + 1;
+    // only what you, your pets, settlers, turrets and traps bring down counts as yours
+    if (source && (source.team === 'player' || source.team === 'ally')) game.stats.killed = (game.stats.killed || 0) + 1;
     game.fx.burst(this.x, this.y - 0.4, this.team === 'hostile' ? '#6b5a6e' : '#8a3a2a', 12, { speed: 2 });
     game.sfxAt('enemy_die', this.x, this.y, { pitch: this.r > 0.4 ? 0.7 : 1 });
     if (this.persistent) game.world.markModifiedAt(this.x, this.y);
@@ -528,7 +529,8 @@ class Creatures {
     if (game.timeScale > 1 && !w.isNight) return;
     const night = w.isNight || w.hour >= 20.5;
     const wild = this._countNear(game, 50, (e) => e.def.team === 'wild' && !e.persistent);
-    const hostile = this._countNear(game, 50, (e) => e.def.team === 'hostile');
+    // night spawns include wolves (wild but hostile): count them too, or the north fills with packs
+    const hostile = this._countNear(game, 50, (e) => e.def.team === 'hostile' || (!e.persistent && e.def.temper === 'hostile'));
     let listKey = null;
     if (night && diff.hostiles !== false && hostile < Math.round(7 * (diff.enemyRate || 1))) listKey = 'night';
     else if (!night && wild < 7) listKey = 'wild';
@@ -613,7 +615,8 @@ class Creatures {
       if (s._cd > 0) return;
       const hits = w.near(s.x + 0.5, s.y + 0.5, 0.7, (e) => e.kind === 'mob' && (e.team === 'hostile' || e.team === 'raider' || e.huntsPlayer));
       if (!hits.length) { s.working = false; return; }
-      for (const e of hits) { game.hurt(e, d.damage || 5, null, { noKnock: true }); if (d.slow) e.slowT = 1; }
+      const src = { x: s.x + 0.5, y: s.y + 0.5, team: 'ally' };
+      for (const e of hits) { game.hurt(e, d.damage || 5, src, { noKnock: true }); if (d.slow) e.slowT = 1; }
       s._cd = d.cooldown || 1; s.working = true; s.frameOverride = 1; setTimeout(() => { s.frameOverride = undefined; }, 250);
       game.damageStruct(s, 2);
       return;
