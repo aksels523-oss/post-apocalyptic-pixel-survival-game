@@ -229,7 +229,11 @@ export class Game {
   update(dt) {
     const w = this.world;
     if (!w) { this.input.endFrame(); return; }
-    if (this.paused) { this.hook('pausedUpdate', dt); this.input.endFrame(); return; }
+    if (this.paused) {
+      // hand crafting keeps going while only a menu is open, so the queue visibly finishes in the craft panel
+      if (this.crafting && this.crafting.queue.length && [...this.pauseReasons].every((r) => r.startsWith('panel:'))) this.crafting.update(dt);
+      this.hook('pausedUpdate', dt); this.input.endFrame(); return;
+    }
     const sdt = dt * this.timeScale;
     this.playTime += dt;
     w.t += sdt;

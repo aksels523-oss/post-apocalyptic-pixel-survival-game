@@ -34,6 +34,15 @@ await page.waitForTimeout(1200);
 await shot('04-game');
 const info = await page.evaluate(() => { const g = window.__melimos.game; return { x: g.player.x, y: g.player.y, ents: g.world.entities.length, chunks: g.world.chunks.size, structs: g.world.structs ? g.world.structs.size : -1, hour: g.world.hour, paused: g.paused, reasons: [...g.pauseReasons] }; });
 console.log('state', JSON.stringify(info));
+// shared helpers: click a world tile with the real mouse, pick a hotbar slot by item (null = an empty slot)
+const tileXY = (x, y) => page.evaluate(([x, y]) => { const c = window.__melimos.game.camera; return [((x + 0.5) * 16 - c.left) * c.scale / c.dpr, ((y + 0.5) * 16 - c.top) * c.scale / c.dpr]; }, [x, y]);
+const clickTile = async (x, y, wait = 900) => { const [sx, sy] = await tileXY(x, y); await page.mouse.move(sx, sy); await page.waitForTimeout(60); await page.mouse.click(sx, sy); await page.waitForTimeout(wait); };
+const hold = async (id) => {
+  const i = await page.evaluate((id) => window.__melimos.game.player.inv.slots.findIndex((s, i) => i < 10 && (id ? s && s.id === id : !s)), id);
+  if (i < 0) return false;
+  await page.keyboard.press(i === 9 ? 'Digit0' : 'Digit' + (i + 1)); await page.waitForTimeout(120); return true;
+};
+const ev = (fn, arg) => page.evaluate(fn, arg);
 if (steps.includes('walk')) {
   await page.keyboard.down('KeyD'); await page.waitForTimeout(900); await page.keyboard.up('KeyD');
   await page.mouse.click(640 + 120, 400 - 60);
@@ -184,17 +193,55 @@ if (steps.includes('people')) {
   console.log('ending open:', await page.evaluate(() => window.__melimos.game.ui.isOpen('ending')));
   await page.keyboard.press('Escape');
 }
+if (steps.includes('start')) {
+  // The first minutes with only clicks and keys, on a fresh world with the basic kit: chop a tree and break
+  // rocks by hand, pick grass for fiber, craft a stone axe in the craft menu (C), then build a campfire from
+  // the build menu (B). Reports how long each part took in real seconds.
+  const hostiles0 = await ev(() => { const g = window.__melimos.game, w = g.world, p = g.player; for (const e of w.entities) if (e.kind === 'mob') e.removed = true; w.t = (9 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; p.invulnerable = true; const h = g.difficulty.hostiles; g.difficulty.hostiles = false; return h; });
+  const find = (ids, not = []) => ev(([ids, not]) => {
+    const g = window.__melimos.game, w = g.world, p = g.player; let best = null, bd = 1e9;
+    for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) { const tx = Math.floor(p.x) + x, ty = Math.floor(p.y) + y; if (ids.includes(w.obj(tx, ty)) && !not.includes(tx + ',' + ty)) { const d = Math.hypot(x, y); if (d < bd) { bd = d; best = [tx, ty]; } } }
+    return best;
+  }, [ids, not]);
+  const count = (id) => ev((id) => window.__melimos.game.player.inv.count(id), id);
+  const gatherAll = async (ids, want, item, max = 4) => {
+    const t0 = Date.now(), done = [];
+    for (let k = 0; k < max && (await count(item)) < want; k++) {
+      const at = await find(ids, done); if (!at) break;
+      await hold(null); await clickTile(at[0], at[1], 300);
+      for (let i = 0; i < 80 && (await ev(([x, y]) => window.__melimos.game.world.obj(x, y), at)); i++) await page.waitForTimeout(250);
+      done.push(at[0] + ',' + at[1]);
+      await page.waitForTimeout(1200);  // drops fly out and get picked up
+    }
+    return { [item]: await count(item), s: Math.round((Date.now() - t0) / 1000), n: done.length };
+  };
+  const wood = await gatherAll([1, 2, 3, 4, 5, 7, 8, 21, 31], 8, 'wood');
+  const stone = await gatherAll([12, 13], 8, 'stone', 5);
+  const fiber = await gatherAll([10, 9, 22], 3, 'fiber', 6);
+  await shot('23-gathered');
+  await page.keyboard.press('KeyC'); await page.waitForTimeout(400);
+  await page.locator('.panel input.text').first().fill('stone axe'); await page.waitForTimeout(300);
+  await shot('24-craft');
+  await page.locator('.panel .card:not(.off) .btn.small').first().click();
+  for (let i = 0; i < 12 && !(await count('axe_stone')); i++) await page.waitForTimeout(250);
+  const axe = await count('axe_stone');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await page.keyboard.press('KeyB'); await page.waitForTimeout(400);
+  const cards = await page.locator('.panel .card').count();
+  await page.evaluate(() => { const c = [...document.querySelectorAll('.panel .card')].find((c) => /Campfire/.test(c.textContent)); if (c) c.click(); });
+  await page.waitForTimeout(300);
+  const spot = await ev(() => { const g = window.__melimos.game, p = g.player; return [Math.floor(p.x) + 2, Math.floor(p.y) + 1]; });
+  await ev(([x, y]) => { const w = window.__melimos.game.world; w.setObj(x, y, 0); }, spot);
+  await clickTile(spot[0], spot[1], 600);
+  await ev(() => window.__melimos.game.build.cancel());
+  const fire = await ev(([x, y]) => { const g = window.__melimos.game, s = g.world.structAt(x, y); return { built: s && s.key, wood: g.player.inv.count('wood'), stone: g.player.inv.count('stone'), goals: [...(g.sys.people.done || [])] }; }, spot);
+  await shot('25-campfire');
+  await ev((h) => { const g = window.__melimos.game; g.difficulty.hostiles = h; g.player.invulnerable = false; }, hostiles0);
+  console.log('start', JSON.stringify({ wood, stone, fiber, axe, buildCards: cards, fire }));
+}
 if (steps.includes('life')) {
   // A longer stretch of ordinary play, driven by real clicks on tiles: farming, sleeping, a raid,
   // fainting, then save -> quit -> load and a full page reload, comparing the world before and after.
-  const tileXY = (x, y) => page.evaluate(([x, y]) => { const c = window.__melimos.game.camera; return [((x + 0.5) * 16 - c.left) * c.scale / c.dpr, ((y + 0.5) * 16 - c.top) * c.scale / c.dpr]; }, [x, y]);
-  const clickTile = async (x, y, wait = 900) => { const [sx, sy] = await tileXY(x, y); await page.mouse.move(sx, sy); await page.waitForTimeout(60); await page.mouse.click(sx, sy); await page.waitForTimeout(wait); };
-  const hold = async (id) => {
-    const i = await page.evaluate((id) => window.__melimos.game.player.inv.slots.findIndex((s, i) => i < 10 && (id ? s && s.id === id : !s)), id);
-    if (i < 0) return false;
-    await page.keyboard.press(i === 9 ? 'Digit0' : 'Digit' + (i + 1)); await page.waitForTimeout(120); return true;
-  };
-  const ev = (fn, arg) => page.evaluate(fn, arg);
   const setup = await ev(() => {
     const g = window.__melimos.game, w = g.world, p = g.player;
     for (const e of w.entities) if (e.kind === 'mob') e.removed = true;

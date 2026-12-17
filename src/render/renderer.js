@@ -179,7 +179,10 @@ export class Renderer {
       const od = ORE_BY_ID[o]; if (!od) continue;
       const lx = i & CHUNK_MASK, ly = i >> CHUNK_SHIFT;
       const pre = `ore:${od.key}:`, n = S.count(pre);
-      S.draw(g, pre + (n > 1 ? hash2(c.x0 + lx, c.y0 + ly, 0x0e) % n : 0), lx * TILE, ly * TILE);
+      // variant, mirror and a 1 px nudge per tile so a deposit does not read as a grid
+      const hv = hash2(c.x0 + lx, c.y0 + ly, 0x0e) >>> 0, fl = (hv >>> 5) & 1;
+      const jx = ((hv >>> 8) % 3) - 1, jy = ((hv >>> 12) % 3) - 1;
+      S.draw(g, pre + (n > 1 ? hv % n : 0), lx * TILE + jx + (fl ? TILE : 0), ly * TILE + jy, !!fl);
     }
     // floors (4-neighbour connection with the same floor type)
     const fl = (x, y) => {

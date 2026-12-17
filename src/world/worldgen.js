@@ -25,6 +25,9 @@ import { makePois } from './gen_pois.js';
 const OUT_THR = { [BI.meadow]: 0.3, [BI.forest_dead]: 0.24, [BI.pines]: 0.17, [BI.tundra]: 0.2, [BI.wasteland]: 0.26 };
 const T = 1024;
 
+// plants the starter ring around the spawn point may replace
+const SOFT_START = new Set([O.flowers, O.tall_grass, O.bush, O.mushroom, O.dead_bush].filter(Boolean));
+
 export function createWorldgen(seedIn = 1) {
   const seed = typeof seedIn === 'string' ? hashStr(seedIn) : (Number(seedIn) >>> 0);
   const S = seed;
@@ -345,7 +348,7 @@ export function createWorldgen(seedIn = 1) {
         else if (pk(tg > 0.2 ? 0.02 + 0.35 * smooth(0.2, 0.5, tg) : 0.025)) o = O.tall_grass;
         else if (pk(0.01 + 0.04 * dens)) o = O.bush;
         else if (pk(be > 0.45 ? 0.1 : 0.0015)) o = O.berry_bush;
-        else if (pk(0.0035)) o = O.rock_small;
+        else if (pk(0.0065)) o = O.rock_small;
         else if (pk(dens > 0.4 ? 0.02 : 0)) o = O.mushroom;
         else if (pk(0.0003)) o = O.bones;
         else if (pk(0.00004)) o = O.lore_cache;
@@ -431,8 +434,10 @@ export function createWorldgen(seedIn = 1) {
       const x = Math.round(Math.cos(a) * d), y = Math.round(Math.sin(a) * d);
       if (x < x0 || x >= x0 + 32 || y < y0 || y >= y0 + 32) continue;
       const i = (y - y0) * 32 + (x - x0);
-      if (block[i] || obj[i] || ore[i] || floor[i] || aW[i] || aRoad[i] || aOwn[i]) continue;
-      obj[i] = k < 4 ? O.rock_small : k < 12 ? (k % 3 === 0 ? O.tree_birch : O.tree_oak) : O.berry_bush; odata[i] = 0;
+      // the ring may replace soft plants (meadows are full of grass and flowers), never anything solid
+      if (block[i] || ore[i] || floor[i] || aW[i] || aRoad[i] || aOwn[i]) continue;
+      if (obj[i] && !SOFT_START.has(obj[i])) continue;
+      obj[i] = k < 6 ? O.rock_small : k < 12 ? (k % 3 === 0 ? O.tree_birch : O.tree_oak) : O.berry_bush; odata[i] = 0;
     }
   }
 
