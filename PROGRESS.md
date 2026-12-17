@@ -9,11 +9,11 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 13: crafting from nearby storage; artifact version 1797541345-7e8f)
+## Status (checkpoint 14: the settlement update; artifact version 1797551204-4569)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,weather`
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,weather`
 (Playwright; screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
-`no console errors` and `ALL OK` for the pay, fuel and storage checks, `weather ... OK`, and no `START FAIL`.
+`no console errors`, `ALL OK` on every `... checks` line, `weather ... OK`, and no `START FAIL`.
 
 Published as a private claude.ai artifact: slug `ac2720e5-d67d-42ac-92e0-ad1fd3f22c36`,
 capabilities `{db:{}, user:{}, downloads:true, ui:{claims:"all"}}`. To update it: build, then
@@ -42,12 +42,15 @@ Outside claude.ai the same file saves to IndexedDB (or localStorage).
 ## In progress: settlement update (asked for in play, 2026-12-17)
 The player asked, and the scheduled task `trig_01AiPHe2GFVbwShRZMsSmivm` (every 2 hours, into this session)
 resumes the work after a usage-limit reset; delete it when everything below is done and reported.
-- [ ] Torches place as a standing torch (returns a torch when picked up); glowcaps plant as the glowing mushroom.
-- [ ] Settlers walk through doors and gates.
-- [ ] Power poles connect to machines (and it shows).
-- [ ] Settler jobs: farmers make and keep their own fields (till, plant, water, harvest, replant), cooks turn
-      crops into meals, and more jobs (woodcutter, miner, crafter, hunter, builder...) so a whole settlement runs.
-- [ ] More NPCs in the world to recruit.
+- [x] Torches place as a standing torch (returns a torch when picked up); glowcaps plant as the glowing mushroom.
+- [x] Settlers walk through doors and gates (`walkCost` + `opensDoors`, `Controller.openDoor`).
+- [x] Power poles wire to generators and machines, reach 4 tiles, and show their area while placing.
+- [x] Settler jobs (`src/systems/jobs.js`): Farmer (till, sow from crates, water daily, harvest, replant;
+      scarecrows mark fields), Cook, Woodcutter, Miner, Hunter (bow), Crafter, Machinist, Scholar, plus Hauler,
+      Guard (night watch) and Rest; idle settlers help haul; colony window: job menus, summary, hints.
+- [x] More people: wanderers' camps (96-tile grid), bigger survivor camps, homesteaders at farms, travellers
+      met while exploring, gate visitors every 2-4 days.
+- [ ] Next ideas: a Builder who repairs raid damage and builds what you plan; settler skills that grow.
 
 ## Next steps (in order)
 Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
