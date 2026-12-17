@@ -27,7 +27,7 @@ export class Controller {
   update(dt) {
     const g = this.game, inp = g.input, p = g.player, w = g.world;
     if (!p || p.dead) { inp.clicked = false; return; }
-    if (p.sleeping) return; // the survival system wakes you on any key or click
+    if (p.sleeping) { this._closeDoors(dt); return; } // the survival system wakes you on any key or click
     const typing = inp.textFocused();
     // ---- hotbar & zoom
     for (let i = 1; i <= 10; i++) if (inp.hit('hot' + i)) this.selectHot(i - 1);
@@ -220,14 +220,17 @@ export class Controller {
 
   // ---- doors
   _openDoorAhead(mx, my) {
-    const g = this.game, w = g.world, p = g.player;
-    const ax = Math.floor(p.x + mx * 0.62), ay = Math.floor(p.y + my * 0.62);
-    const d = BLOCK_BY_ID[w.block(ax, ay)];
-    if (d && d.door && !w.doorOpen(ax, ay)) {
-      w.set('bdata', ax, ay, w.bdata(ax, ay) | 128); w.chunkOf(ax, ay).rev++;
-      this.doors.set(ax + ',' + ay, 0);
-      g.sfxAt('door_open', ax + 0.5, ay + 0.5);
-    }
+    const p = this.game.player;
+    this.openDoor(Math.floor(p.x + mx * 0.62), Math.floor(p.y + my * 0.62));
+  }
+  // Opens a closed door at (x,y), which closes again once nobody is in it (settlers use this too).
+  openDoor(x, y) {
+    const g = this.game, w = g.world;
+    if (!w.isDoor(x, y) || w.doorOpen(x, y)) return false;
+    w.set('bdata', x, y, w.bdata(x, y) | 128); w.chunkOf(x, y).rev++;
+    this.doors.set(x + ',' + y, 0);
+    g.sfxAt('door_open', x + 0.5, y + 0.5);
+    return true;
   }
   _closeDoors(dt) {
     if (!this.doors.size) return;

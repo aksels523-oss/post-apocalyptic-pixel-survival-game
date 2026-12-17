@@ -83,9 +83,12 @@ function build(i, ox, oy) {
 }
 
 // Standard walking cost for an entity in the world.
+// who.opensDoors (the player, settlers): a closed door is a way through, as they open it on arrival.
 export function walkCost(world, who = null) {
+  const doors = !!(who && who.opensDoors);
   return (x, y) => {
-    if (!world.isLoaded(x, y) || world.isSolid(x, y, who)) return Infinity;
+    if (!world.isLoaded(x, y)) return Infinity;
+    if (world.isSolid(x, y, who)) return doors && world.isDoor(x, y) ? 0.4 : Infinity;
     const sp = world.speedAt(x, y);
     return sp > 0 ? (1 / sp - 1) * 0.8 + (world.isWater(x, y) ? 0.6 : 0) : Infinity;
   };

@@ -35,7 +35,7 @@ export function drawShadow(r, x, y, w = 5, h = 2, a = 0.3) {
 export class Player extends Entity {
   constructor(o = {}) {
     super('player', o.x ?? 0.5, o.y ?? 0.5);
-    this.kind = 'player'; this.team = 'player';
+    this.kind = 'player'; this.team = 'player'; this.opensDoors = true;
     this.global = true; this.alwaysActive = true; this.persistent = false;
     this.r = 0.28;
     this.maxHp = 100; this.hp = o.hp ?? 100;

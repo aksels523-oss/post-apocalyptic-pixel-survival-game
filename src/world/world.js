@@ -157,6 +157,7 @@ export class World {
   isWater(x, y) { const g = GROUND_BY_ID[this.ground(x, y)]; return !!(g && g.water); }
   isDeepWater(x, y) { const g = GROUND_BY_ID[this.ground(x, y)]; return !!(g && g.deep); }
   doorOpen(x, y) { return (this.bdata(x, y) & 128) !== 0; }
+  isDoor(x, y) { const d = BLOCK_BY_ID[this.block(x, y)]; return !!(d && d.door); }
 
   // Does this tile block walking? who: entity (doors may open for it) or null.
   isSolid(x, y, who = null) {

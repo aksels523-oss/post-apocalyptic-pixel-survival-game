@@ -626,6 +626,62 @@ if (steps.includes('storage')) {
     console.log('storage checks', JSON.stringify(st), ok.every(Boolean) && /container/.test(st.note) && /container/.test(st.buildNote) ? 'ALL OK' : 'STORAGE FAIL');
   }
 }
+if (steps.includes('doors')) {
+  // A walled room with a door and a bed: at bedtime a settler outside walks in through the door
+  // (no teleport through the wall), and a click inside walks the player in through it too.
+  // Prints `doors checks ... ALL OK` or `DOORS FAIL`.
+  const dr = {};
+  const room = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, P = g.sys.people;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
+    for (const st of P.settlers) st.removed = true;
+    P.settlers = [];
+    const clear = (x0, y0) => { for (let x = x0; x < x0 + 16; x++) for (let y = y0; y < y0 + 14; y++) if (w.isWater(x, y) || w.block(x, y) || w.structAt(x, y)) return false; return true; };
+    for (let r = 0; r < 40; r += 3) for (let a = 0; a < 8; a++) {
+      const x0 = Math.floor(p.x) + Math.round(Math.cos(a * Math.PI / 4) * r), y0 = Math.floor(p.y) - 6 + Math.round(Math.sin(a * Math.PI / 4) * r);
+      if (!clear(x0, y0)) continue;
+      for (let x = x0; x < x0 + 16; x++) for (let y = y0; y < y0 + 14; y++) { w.setObj(x, y, 0); w.setFloor(x, y, 0); }
+      const rx = x0 + 5, ry = y0 + 3;   // the room: 5x5 walls, door in the middle of the bottom wall
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) if (i === 0 || j === 0 || i === 4 || j === 4) w.setBlock(rx + i, ry + j, i === 2 && j === 4 ? 27 : 20);
+      const bed = w.addStructure('bed', rx + 1, ry + 1, 0);
+      w.addStructure('outpost_flag', x0 + 2, y0 + 10, 0);
+      const st = w.entityFactory({ t: 'settler', x: x0 + 12.5, y: y0 + 11.5, joined: true });
+      st.joined = true; st.global = true; st.alwaysActive = true; st.job = 'rest';
+      w.addEntity(st); P.settlers.push(st);
+      p.x = x0 + 2.5; p.y = y0 + 12.5; g.camera.follow(p.x, p.y, 0, true);
+      w.t = (21.7 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;   // bedtime
+      return { rx, ry, door: [rx + 2, ry + 4], bed: [bed.x, bed.y], name: st.name };
+    }
+    return null;
+  });
+  if (!room) console.log('doors checks DOORS FAIL: no clear spot');
+  else {
+    let jump = 0, opened = false, inBed = false, last = null;
+    for (let i = 0; i < 150 && !inBed; i++) {
+      await page.waitForTimeout(200);
+      const s = await ev((d) => { const g = window.__melimos.game, st = g.sys.people.settlers[0]; return { x: st.x, y: st.y, inBed: st.inBed, doing: st.doing, open: g.world.doorOpen(d[0], d[1]) }; }, room.door);
+      if (last) jump = Math.max(jump, Math.hypot(s.x - last.x, s.y - last.y));
+      opened = opened || s.open; inBed = s.inBed; last = s;
+    }
+    dr.settler = inBed && opened && jump < 1.5;
+    dr.settlerInfo = { inBed, opened, jump: +jump.toFixed(2), doing: last && last.doing };
+    await shot('36-doors-settler');
+    // the player: click a tile inside the room
+    await ev(() => { const g = window.__melimos.game, w = g.world; w.t = (12 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; });
+    await page.waitForTimeout(1500);   // the door shuts behind them
+    const shut = await ev((d) => !window.__melimos.game.world.doorOpen(d[0], d[1]), room.door);
+    await hold(null);
+    await clickTile(room.rx + 3, room.ry + 2, 200);
+    let inside = false;
+    for (let i = 0; i < 40 && !inside; i++) { await page.waitForTimeout(200); inside = await ev((r) => { const p = window.__melimos.game.player; return p.x > r.rx + 1 && p.x < r.rx + 4 && p.y > r.ry + 1 && p.y < r.ry + 4; }, room); }
+    dr.player = shut && inside;
+    await shot('37-doors-player');
+    const ok = Object.values(dr).filter((v) => typeof v === 'boolean');
+    console.log('doors checks', JSON.stringify(dr), ok.every(Boolean) ? 'ALL OK' : 'DOORS FAIL');
+  }
+}
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after

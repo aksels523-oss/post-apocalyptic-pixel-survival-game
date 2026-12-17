@@ -69,6 +69,7 @@ function walkTo(e, game, gx, gy, dt, speed, stop = 0.45) {
     if (e.path.length) { tx = e.path[0][0] + 0.5; ty = e.path[0][1] + 0.5; }
   }
   const dx = tx - e.x, dy = ty - e.y, dd = Math.hypot(dx, dy) || 1;
+  if (e.opensDoors && game.controller) game.controller.openDoor(Math.floor(e.x + (dx / dd) * 0.62), Math.floor(e.y + (dy / dd) * 0.62));
   const sp = Math.min(dd, speed * dt * Math.max(0.5, w.speedAt ? w.speedAt(Math.floor(e.x), Math.floor(e.y)) : 1));
   const ox = e.x, oy = e.y;
   w.moveEntity(e, (dx / dd) * sp, (dy / dd) * sp);
@@ -83,7 +84,7 @@ export class Settler extends Entity {
   constructor(o = {}) {
     super('settler', o.x ?? 0, o.y ?? 0);
     const d = MOBS.settler, data = o.data || {};
-    this.kind = 'settler'; this.team = 'ally'; this.def = d; this.r = 0.3;
+    this.kind = 'settler'; this.team = 'ally'; this.def = d; this.r = 0.3; this.opensDoors = true;
     this.maxHp = d.hp; this.hp = o.hp ?? d.hp;
     this.name = typeof o.name === 'string' && o.name ? o.name.slice(0, 20) : pick(SETTLER_NAMES);
     this.trait = o.trait && SETTLER_TRAIT[o.trait] ? o.trait : pick(SETTLER_TRAITS).key;
