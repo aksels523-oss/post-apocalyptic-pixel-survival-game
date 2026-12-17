@@ -173,8 +173,8 @@ export class Settler extends Entity {
       if (got) { this.hunger = Math.min(100, this.hunger + got); if (Math.random() < 0.4) this.speak(game, 'happy'); }
       else this.speak(game, 'hungry');
     }
-    // night: bed
-    const hr = w.hour, night = hr >= 21.5 || hr < 6;
+    // night: bed (guards keep watch at night, when raids come, and sleep at midday)
+    const hr = w.hour, night = this.job === 'guard' ? hr >= 11 && hr < 16 : hr >= 21.5 || hr < 6;
     this.inBed = false;
     if (night) {
       this.task = null;
@@ -212,7 +212,6 @@ export class Settler extends Entity {
   _hunt(game, dt, base, sys) {
     const p = this.prey;
     const pl = game.player, asleep = (e) => pl && Math.abs(e.x - pl.x) + Math.abs(e.y - pl.y) > 52;   // frozen far from the player
-    if (p && p.dead) { this.catchAt = { x: p.x, y: p.y }; this.huntRest = game.world.t + HOUR_SECONDS * 1.5; }   // fetch the catch, then rest a while
     if (p && (p.dead || p.removed || asleep(p) || Math.hypot(p.x - base.x, p.y - base.y) > base.r + 26)) this.prey = null;
     // the last catch first: leave it to the task (pick it up) while any lies close by
     if (!this.prey && catchLeft(game.world, this)) return false;
@@ -346,6 +345,8 @@ class People {
       ev.on('terraformed', () => { this.healed++; if (!this.ended && this.healed >= 1) { this.ended = true; game.flags.ending = true; setTimeout(() => this.showEnding(), 2500); } }),
       ev.on('raidWarning', () => { if (this.radioOn()) this.radioT = 0; this._raidSoon = true; }),
       ev.on('raidEnd', () => { this._raidSoon = false; }),
+      // a hunter fetches the catch from where it fell, then rests a while (however the kill came)
+      ev.on('mobKilled', (m, src) => { if (src && src.kind === 'settler' && src.job === 'hunt' && m.team === 'wild') { src.catchAt = { x: m.x, y: m.y }; src.huntRest = game.world.t + HOUR_SECONDS * 2; src.prey = null; } }),
       ev.on('machineCrafted', (s, r) => { if (r && r.out === 'iron_plate') game.stats.smelted = (game.stats.smelted || 0) + 1; }),
     ];
     for (const e of ['sleepEnd', 'planted', 'settlerJoined', 'traded']) this._un.push(ev.on(e, () => this.seen.add(e)));
@@ -418,19 +419,27 @@ class People {
   findTask(st, base) {
     const w = this.g.world;
     st.why = '';
-    if (st.job === 'haul') {
-      if (!this.storages().length) return null;
-      const drops = w.near(base.x, base.y, base.r, (e) => e.kind === 'drop' && !e.removed && !e.bag && !e.noHaul && (e.pickDelay || 0) <= 0 && !this.isClaimed(Math.floor(e.x), Math.floor(e.y)));
-      let best = null, bd = 1e9; for (const e of drops) { const dd = dist(st, e); if (dd < bd) { bd = dd; best = e; } }
-      if (!best) return null;
-      this.claim(Math.floor(best.x), Math.floor(best.y));
-      return { kind: 'pickup', ent: best, x: best.x, y: best.y, time: 0.4, stop: 0.6, skill: 'haul', label: 'Hauling ' + itemName(best.item.id).toLowerCase() };
-    }
+    if (st.job === 'haul') { const h = this.haulTask(st, base); if (!h) st.why = this.storages().length ? 'Nothing lying about' : 'Needs a crate at the outpost'; return h; }
     if (st.job === 'guard') {
       const a = Math.random() * Math.PI * 2, R = 3 + Math.random() * Math.min(9, base.r * 0.4);
       return { kind: 'patrol', x: base.x + Math.cos(a) * R, y: base.y + Math.sin(a) * R, time: 2 + Math.random() * 3, stop: 0.8, label: 'On patrol' };
     }
-    return jobFind(this, st, base);   // farm, cook, wood, mine, hunt, craft, machines
+    // farm, cook, wood, mine, hunt, craft, machines, study; with nothing to do there, help haul
+    const t = jobFind(this, st, base);
+    if (t || st.job === 'rest' || st.job === 'hunt') return t;
+    const why = st.why, h = this.haulTask(st, base);
+    if (h) h.label = 'Helping out: ' + h.label.toLowerCase();
+    st.why = why;
+    return h;
+  }
+  haulTask(st, base) {
+    const w = this.g.world;
+    if (!this.storages().length) return null;
+    const drops = w.near(base.x, base.y, base.r, (e) => e.kind === 'drop' && !e.removed && !e.bag && !e.noHaul && (e.pickDelay || 0) <= 0 && !this.isClaimed(Math.floor(e.x), Math.floor(e.y)));
+    let best = null, bd = 1e9; for (const e of drops) { const dd = dist(st, e); if (dd < bd) { bd = dd; best = e; } }
+    if (!best) return null;
+    this.claim(Math.floor(best.x), Math.floor(best.y));
+    return { kind: 'pickup', ent: best, x: best.x, y: best.y, time: 0.4, stop: 0.6, skill: 'haul', label: 'Hauling ' + itemName(best.item.id).toLowerCase() };
   }
   storeTask(st) {
     const list = this.storages(); if (!list.length) return null;

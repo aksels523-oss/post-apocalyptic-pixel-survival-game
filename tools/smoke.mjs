@@ -781,12 +781,13 @@ if (steps.includes('jobs')) {
       for (let x = x0; x < x0 + 22; x++) for (let y = y0; y < y0 + 8; y++) { w.setObj(x, y, 0); w.setFloor(x, y, 0); }
       const at = (k, dx, dy) => w.addStructure(k, x0 + dx, y0 + dy, 0);
       at('outpost_flag', 10, 3);
-      for (let i = 0; i < 8; i++) at('bed', 1 + i * 2, 0);
+      for (let i = 0; i < 10; i++) at('bed', 1 + i * 2, 0);
       const c1 = at('crate_large', 4, 4), c2 = at('crate_large', 7, 4);
       for (const [id, n] of [['seed_potato', 10], ['seed_carrot', 20], ['wood', 60], ['coal', 20], ['potato', 10], ['raw_meat', 4], ['iron_ore', 30], ['bread', 10], ['fiber', 30]]) (c1.inv.canAdd(id, n) ? c1 : c2).inv.add(id, n);
-      at('campfire', 13, 4); at('workbench', 15, 5);
+      at('campfire', 13, 4); at('workbench', 15, 5); at('research_terminal', 19, 5);
+      const R = g.sys.research; R.cur = 'mechanization'; window.__units0 = R.units('mechanization');
       const sm = at('smelter', 18, 2);
-      const jobs = ['farm', 'farm', 'cook', 'wood', 'mine', 'craft', 'machines', 'hunt'];
+      const jobs = ['farm', 'farm', 'cook', 'wood', 'mine', 'craft', 'machines', 'hunt', 'study', 'guard'];
       for (let i = 0; i < jobs.length; i++) {
         const st = w.entityFactory({ t: 'settler', x: x0 + 3 + i * 2 + 0.5, y: y0 + 6.5, joined: true });
         st.joined = true; st.global = true; st.alwaysActive = true; st.job = jobs[i]; st.hunger = 90;
@@ -798,7 +799,7 @@ if (steps.includes('jobs')) {
       w.t = (6.5 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840 + 840;   // tomorrow, 06:30
       const count = () => { const m = new Map(); for (const s of P.storages()) for (const sl of s.inv.slots) if (sl) m.set(sl.id, (m.get(sl.id) || 0) + sl.n); return Object.fromEntries(m); };
       window.__jobsCount = count; window.__jobsEv = { kills: 0, harvests: 0 };
-      g.events.on('mobKilled', (m, src) => { if (src && src.kind === 'settler') window.__jobsEv.kills++; });
+      g.events.on('mobKilled', (m, src) => { if (src && src.kind === 'settler') { window.__jobsEv.kills++; if (src.job === 'hunt' && m.team === 'wild') window.__jobsEv.hunted = (window.__jobsEv.hunted || 0) + 1; } });
       g.events.on('cropHarvested', () => { window.__jobsEv.harvests++; });
       return { x0, y0, sm: sm.id, before: count() };
     }
@@ -807,10 +808,12 @@ if (steps.includes('jobs')) {
   if (!setup) console.log('jobs checks JOBS FAIL: no clear spot');
   else {
     await ev(() => { window.__melimos.game.timeScale = 30; });
-    const samples = [];
+    const samples = []; let nightGuard = null;
     for (let i = 0; i < 16; i++) {
       await page.waitForTimeout(5000);
-      samples.push(await ev(() => window.__melimos.game.sys.people.settlers.map((s) => s.job + ':' + (s.doing || '').slice(0, 40)).join(' | ')));
+      samples.push(await ev(() => { const g = window.__melimos.game; return g.world.hour.toFixed(1) + ' ' + g.sys.people.settlers.map((s) => s.job + ':' + (s.doing || '').slice(0, 40) + (s.job === 'hunt' ? ' why=' + s.why + ' rest=' + Math.round((s.huntRest || 0) - g.world.t) + ' prey=' + (s.prey ? s.prey.type : '-') : '')).join(' | '); }));
+      const gd = await ev(() => { const g = window.__melimos.game, h = g.world.hour; if (!(h >= 22 || h < 5)) return null; const s = g.sys.people.settlers.find((x) => x.job === 'guard'); return s ? s.doing || 'idle' : null; });
+      if (gd && !nightGuard) nightGuard = gd;
       if (i === 3) await shot('41-jobs-day1');
     }
     await ev(() => { window.__melimos.game.timeScale = 1; });
@@ -838,12 +841,14 @@ if (steps.includes('jobs')) {
       farmed: field.crops >= 8, seedsUsed: d('seed_potato') + d('seed_carrot') < -6,
       cooked: (n.baked_potato || 0) + (n.cooked_meat || 0) + (n.jerky || 0) + (n.roast_corn || 0) > 0,
       wood: d('wood') > 0 || (n.plank || 0) > 0, stone: (n.stone || 0) > 0, planks: (n.plank || 0) > 0,
-      smelted: (n.iron_plate || 0) > 0, hunted: ev2.kills > 0 && ((n.leather || 0) > 0 || (n.cooked_meat || 0) + (n.jerky || 0) > 2 || d('raw_meat') > 0), harvested: ev2.harvests > 0,
-      fed: r.hunger.every((h) => h > 25),
+      smelted: (n.iron_plate || 0) > 0, hunted: (ev2.hunted || 0) > 0, harvested: ev2.harvests > 0,   // (wildlife does not spawn by day at 30x: the hunter has what was set out)
+      fed: r.hunger.every((h) => h > 25), studied: (await ev(() => { const R = window.__melimos.game.sys.research; return R.units('mechanization') + (R.isDone('mechanization') ? 99 : 0) - window.__units0; })) > 0,
+      guardAwake: nightGuard && !/Sleeping/.test(nightGuard),
     };
     console.log('jobs field', JSON.stringify(field), 'smelter', JSON.stringify(r.sm), 'hunger', JSON.stringify(r.hunger), 'at day', r.day, r.hour);
     console.log('jobs stock', JSON.stringify(n), 'events', JSON.stringify(ev2));
     console.log('jobs doing', samples[samples.length - 1]);
+    if (process.env.SMOKE_DEBUG) for (const x of samples) console.log('JD', x.split(' | ').filter((t) => /^hunt/.test(t)).join(''));
     console.log('jobs checks', JSON.stringify(res), Object.values(res).every(Boolean) ? 'ALL OK' : 'JOBS FAIL');
   }
 }

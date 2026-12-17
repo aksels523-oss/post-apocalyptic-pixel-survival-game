@@ -23,7 +23,7 @@ class Research {
   constructor() { this.name = 'research'; this.labs = new Set(); this.cur = null; this.done = {}; }
   start(game, data) {
     this.g = game; this.labs.clear();
-    this.cur = (data && data.cur) || null;
+    this.cur = (data && data.cur) || null; this.studied = (data && data.studied) || 0;
     this.done = (data && data.done) || {};
     for (const s of game.world.structs.values()) if (s.def.kind === 'lab') this.labs.add(s);
     this.register(game);   // replaces handlers by id
@@ -35,7 +35,15 @@ class Research {
     ];
   }
   stop() { for (const u of this._un || []) u(); this._un = null; }
-  save() { return { cur: this.cur, done: this.done }; }
+  save() { return { cur: this.cur, done: this.done, studied: this.studied || 0 }; }
+  // A settler's study session at a terminal: a third of a unit of the current research, no disks needed.
+  study(part = 1 / 3) {
+    const n = this.cur ? RESEARCH_BY[this.cur] : null;
+    if (!n || this.isDone(n.key)) return false;
+    this.studied = (this.studied || 0) + part;
+    while (this.studied >= 0.999 && this.cur && !this.isDone(this.cur)) { this.studied -= 1; this._unitDone(RESEARCH_BY[this.cur]); }
+    return true;
+  }
 
   isDone(key) { return this.g.unlocks.has(key); }
   available(n) { return !this.isDone(n.key) && n.req.every((k) => this.isDone(k)); }

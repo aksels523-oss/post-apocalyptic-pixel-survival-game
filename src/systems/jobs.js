@@ -21,6 +21,7 @@ export const JOB_LIST = [
   ['hunt', 'Hunter', 'Hunts boar, deer and hares near the outpost and brings back meat, leather and bone.'],
   ['craft', 'Crafter', 'Makes planks, rope, cloth, torches, bandages and research data at your benches from what is in the crates.'],
   ['machines', 'Machinist', 'Keeps machines running: fuels them, loads ore, data and ammo from the crates and empties their outputs.'],
+  ['study', 'Scholar', 'Studies at a research terminal: adds to the current research without data disks (three sessions make a unit).'],
   ['haul', 'Hauler', 'Carries loose items around the outpost into your crates.'],
   ['guard', 'Guard', 'Patrols the outpost and fights anything hostile.'],
   ['rest', 'Rest', 'Takes it easy around the outpost.'],
@@ -28,7 +29,7 @@ export const JOB_LIST = [
 export const JOB_NAME = Object.fromEntries(JOB_LIST.map(([k, n]) => [k, n]));
 
 export function defaultJobFor(trait) {
-  return { green_thumb: 'farm', forager: 'hunt', strong_back: 'haul', born_cook: 'cook', big_appetite: 'cook', brawler: 'guard', old_soldier: 'guard',
+  return { green_thumb: 'farm', forager: 'hunt', strong_back: 'haul', born_cook: 'cook', big_appetite: 'cook', brawler: 'guard', old_soldier: 'guard', night_owl: 'guard',
     tinkerer: 'machines', hard_worker: 'wood', grumbler: 'mine', homebody: 'craft' }[trait] || 'farm';
 }
 
@@ -397,9 +398,19 @@ function machinesDone(sys, st, t) {
 }
 
 // ------------------------------------------------------------------ dispatch
-const FIND = { farm: farmFind, cook: cookFind, wood: woodFind, mine: mineFind, hunt: huntFind, craft: craftFind, machines: machinesFind };
+// ------------------------------------------------------------------ study
+function studyFind(sys, st, base) {
+  const R = sys.g.sys.research, labs = structsNear(sys, base).filter((s) => s.def.kind === 'lab');
+  if (!labs.length) { st.why = 'Needs a research terminal at the outpost'; return null; }
+  if (!R || !R.cur || R.isDone(R.cur)) { st.why = 'No research chosen (press T)'; return null; }
+  const s = nearestOf(labs.filter((l) => !sys.isClaimed(l.x, l.y)), st) || nearestOf(labs, st);
+  return onStruct(s, { kind: 'study', time: 10, skill: 'work', label: 'Studying at the terminal', tx: -1e6, ty: -1e6 });
+}
+function studyDone(sys, st, t) { const R = sys.g.sys.research; if (R && !t.s.removed) R.study(); }
+
+const FIND = { farm: farmFind, cook: cookFind, wood: woodFind, mine: mineFind, hunt: huntFind, craft: craftFind, machines: machinesFind, study: studyFind };
 export function jobFind(sys, st, base) { const f = FIND[st.job]; return f ? f(sys, st, base) : null; }
 const DONE = { till: farmDone, plant: farmDone, water: farmDone, harvest: farmDone, pick: farmDone, fuel: cookDone, cook: cookDone, craft: cookDone,
-  chop: gatherDone, break: gatherDone, dig: gatherDone, sow: gatherDone, unload: machinesDone, refuel: machinesDone, load: machinesDone };
+  chop: gatherDone, break: gatherDone, dig: gatherDone, sow: gatherDone, unload: machinesDone, refuel: machinesDone, load: machinesDone, study: studyDone };
 // true when it was one of these tasks
 export function jobDone(sys, st, t) { const f = DONE[t.kind]; if (!f) return false; f(sys, st, t); return true; }
