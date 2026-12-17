@@ -1,0 +1,2 @@
+// Gameplay systems. Each module calls registerSystem(factory, order) from game.js when imported.
+// See SYSTEMS.md for the contract. Keep this list importable at every step.
