@@ -261,10 +261,11 @@ class Factory {
     }
     s.working = k > 0;
     if (s.working) {
-      const o = s._ores[(st.ri = ((st.ri || 0) + 1) % s._ores.length)];
+      // take from the tiles under it in turn, one unit each
+      const o = s._ores[(st.ri || 0) % s._ores.length];
       st.acc = (st.acc || 0) + dt * (d.rate || 0.25) * k / ((o && o[2].slow) || 1);
       if (st.acc >= 1 && o) {
-        st.acc -= 1;
+        st.acc -= 1; st.ri = ((st.ri || 0) + 1) % s._ores.length;
         const [x, y, ore] = o, left = w.get('oreAmt', x, y) - 1;
         w.set('oreAmt', x, y, Math.max(0, left));
         if (left <= 0) { w.setOre(x, y, 0, 0); s._ores = null; }
