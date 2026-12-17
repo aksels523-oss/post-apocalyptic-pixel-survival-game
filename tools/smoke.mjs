@@ -54,6 +54,22 @@ if (steps.includes('menus')) {
   console.log('title while hidden:', ttl);
   await page.keyboard.press('Backquote'); await page.waitForTimeout(300);
 }
+if (steps.includes('combat')) {
+  const r = await page.evaluate(async () => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    w.t = (22 - 7) * 35;
+    const spawn = (t, dx, dy) => { const e = w.entityFactory({ t, x: p.x + dx, y: p.y + dy }); e.persistent = false; w.addEntity(e); return e; };
+    const gh = spawn('ghoul', 4, 0), boar = spawn('boar', -5, 2), ra = spawn('raider_archer', 0, 6), dog = spawn('stray_dog', -2, -2);
+    await new Promise((res) => setTimeout(res, 3000));
+    return { ghoul: [+gh.x.toFixed(1), +gh.y.toFixed(1), gh.state, Math.round(gh.hp), !!gh.target], php: Math.round(p.hp), boar: boar.state, raider: [ra.state, !!ra.target], dog: dog.state, ents: w.entities.length, weather: g.weatherInfo().kind, temp: g.ask('playerTemperature') };
+  });
+  console.log('combat', JSON.stringify(r));
+  await shot('08-combat');
+  await page.keyboard.down('Space'); await page.waitForTimeout(2500); await page.keyboard.up('Space');
+  const r2 = await page.evaluate(() => { const g = window.__melimos.game; return { php: Math.round(g.player.hp), killed: g.stats.killed, mobs: g.world.entities.filter((e) => e.kind === 'mob').map((e) => e.type + ':' + Math.round(e.hp)) }; });
+  console.log('after fight', JSON.stringify(r2));
+  await shot('09-fight');
+}
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no console errors');

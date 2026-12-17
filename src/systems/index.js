@@ -3,3 +3,4 @@
 import './survival.js';
 import './weather.js';
 import './terrain.js';
+import './creatures.js';

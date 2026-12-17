@@ -235,6 +235,12 @@ class Survival {
     g.events.emit('sleepEnd');
     g.saveSoon(1);
   }
+  // a soft personal glow so nights are moody but never pitch black around you
+  collectLights(r) {
+    const p = this.g.player;
+    if (!p || p.hidden || p.light) return;
+    r.addLight(p.x, p.y - 0.4, 3.4, '#ffe2b8', 0.55);
+  }
   drawOverlay(r) {
     if (!this.sleep) return;
     const s = this.sleep.s, c = r.ctx;
