@@ -724,6 +724,44 @@ if (steps.includes('power')) {
     console.log('power checks', JSON.stringify(r), ok.every(Boolean) ? 'ALL OK' : 'POWER FAIL');
   }
 }
+if (steps.includes('lights')) {
+  // Torches and glowcaps go in the ground: hold a torch and click (a standing torch, one torch used),
+  // pick it up again (the torch comes back), hold a glowcap and click (it is planted, glowing).
+  // Prints `lights checks ... ALL OK` or `LIGHTS FAIL`.
+  const lt = {};
+  const at = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    const x0 = Math.floor(p.x), y0 = Math.floor(p.y);
+    for (let x = x0 - 2; x <= x0 + 5; x++) for (let y = y0 - 2; y <= y0 + 3; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); }
+    for (const id of ['torch', 'glowcap']) p.inv.remove(id, 999);
+    g.giveItem('torch', 5); g.giveItem('glowcap', 3);
+    w.t = (22 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+    return [x0, y0];
+  });
+  await page.waitForTimeout(300);
+  const count = (id) => ev((id) => window.__melimos.game.player.inv.count(id), id);
+  await hold('torch'); await page.waitForTimeout(200);
+  await clickTile(at[0] + 2, at[1], 500);
+  const placed = await ev(([x, y]) => { const s = window.__melimos.game.world.structAt(x, y); return s ? s.key : null; }, [at[0] + 2, at[1]]);
+  lt.torchPlaced = placed === 'torch_stand' && (await count('torch')) === 4;
+  await hold('glowcap'); await page.waitForTimeout(200);
+  await clickTile(at[0] + 3, at[1] + 1, 900);
+  lt.glowcapPlanted = (await ev(([x, y]) => window.__melimos.game.world.obj(x, y), [at[0] + 3, at[1] + 1])) === 23 && (await count('glowcap')) === 2;
+  await hold(null);
+  await ev(() => { const g = window.__melimos.game, p = g.player; p.x -= 3; g.camera.follow(p.x, p.y, 0, true); });   // step aside for the picture
+  await page.waitForTimeout(600);
+  await shot('40-torch-and-glowcap');
+  await ev(() => { const g = window.__melimos.game, p = g.player; p.x += 3; g.camera.follow(p.x, p.y, 0, true); });
+  await page.waitForTimeout(300);
+  // pick-up mode gives the torch back
+  await ev(() => window.__melimos.game.build.toggleRemove());
+  await clickTile(at[0] + 2, at[1], 500);
+  await ev(() => window.__melimos.game.build.cancel());
+  lt.torchBack = !(await ev(([x, y]) => !!window.__melimos.game.world.structAt(x, y), [at[0] + 2, at[1]])) && (await count('torch')) === 5;
+  console.log('lights checks', JSON.stringify(lt), Object.values(lt).every(Boolean) ? 'ALL OK' : 'LIGHTS FAIL');
+}
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after

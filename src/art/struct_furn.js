@@ -32,7 +32,7 @@ function planksV(p, x, y, w, h, gap = 3, cols = [PL, PMI, PD]) {
 const BOOK = [K.red2, K.blu2, K.grn2, K.amb1, K.pur2, K.tech1, K.red1, K.sand1, K.blu1];
 
 // ---------------------------------------------------------------- campfire (16x22, T6)
-function flame(p, cx, by, f, s = 1) {
+export function flame(p, cx, by, f, s = 1) {
   // layered flame tongues; f = frame 0..3
   const tongues = [
     [[0, 9, 3.2], [-2, 6, 2], [2, 7, 2]],

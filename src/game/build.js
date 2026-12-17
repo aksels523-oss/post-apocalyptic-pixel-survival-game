@@ -145,7 +145,8 @@ export class Build {
       for (const inv of s.allInvs()) for (const sl of inv.slots) if (sl) g.giveItem(sl.id, sl.n, sl.d, { silent: true });
       if (g.ask('beforeRemoveStruct', s) === false) return false;
       w.removeStructure(s, { picked: true });
-      if (ITEM[s.key]) g.giveItem(s.key, 1);
+      const back = s.def.item || s.key;   // a torch stand gives back a torch
+      if (ITEM[back]) g.giveItem(back, 1);
       g.fx.burst(s.cx, s.cy, '#c8b8a0', 8);
     } else if (r.kind === 'block') {
       const d = BLOCK_BY_ID[r.id];
@@ -176,7 +177,7 @@ export class Build {
     const w = this.game.world;
     const s = w.structAt(tx, ty);
     let id = null;
-    if (s && ITEM[s.key]) { id = s.key; this.rot = s.rot; }
+    if (s && ITEM[s.def.item || s.key]) { id = s.def.item || s.key; this.rot = s.rot; }
     else { const b = w.block(tx, ty); if (b && BLOCK_BY_ID[b] && BLOCK_BY_ID[b].built) id = BLOCK_BY_ID[b].key; else { const f = w.floor(tx, ty); if (f) id = FLOOR_BY_ID[f].key; } }
     if (id) { this.select(id); this.game.toast(`Copied: ${ITEM[id].name}`); }
     return !!id;

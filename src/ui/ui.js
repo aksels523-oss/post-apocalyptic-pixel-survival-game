@@ -153,13 +153,14 @@ export class UI {
     }
     if (!accept(hand.id)) { this.game.sfx('ui_deny'); return; }
     if (!s) {
-      if (e.altKey && hand.n > 1) { inv.set(i, { ...hand, n: 1 }); this.setHand({ ...hand, n: hand.n - 1 }); }
+      const cap = inv.maxIn ? inv.maxIn(hand.id) : hand.n;   // a gear slot takes one torch, not the stack
+      if ((e.altKey || hand.n > cap) && hand.n > 1) { const k = e.altKey ? 1 : cap; inv.set(i, { ...hand, n: k }); this.setHand({ ...hand, n: hand.n - k }); }
       else { inv.set(i, { ...hand }); this.setHand(null); }
       this.game.sfx('ui_click');
       return;
     }
     if (s.id === hand.id && !s.d && !hand.d) {
-      const max = stackOf(s.id), room = max - s.n;
+      const max = inv.maxIn ? inv.maxIn(s.id) : stackOf(s.id), room = max - s.n;
       if (room <= 0) { inv.set(i, { ...hand }); this.setHand({ ...s }); return; }
       const mv = e.altKey ? 1 : Math.min(room, hand.n);
       s.n += mv; inv.changed();

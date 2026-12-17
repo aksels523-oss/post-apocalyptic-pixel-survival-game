@@ -382,7 +382,7 @@ export class Renderer {
     const frames = d.art.frames || 1;
     let f = 0;
     if (s.frameOverride !== undefined && s.frameOverride !== null) f = s.frameOverride;
-    else if (frames > 1 && (s.working || s.alwaysAnim)) f = Math.floor(this.t * (d.kind === 'belt' ? (d.speed > 2 ? 30 : 15) : 6) + (d.kind === 'belt' ? 0 : s.id * 0.37)) % frames;
+    else if (frames > 1 && (s.working || s.alwaysAnim || d.alwaysAnim)) f = Math.floor(this.t * (d.kind === 'belt' ? (d.speed > 2 ? 30 : 15) : 6) + (d.kind === 'belt' ? 0 : s.id * 0.37)) % frames;
     const sh = s.flash > 0 ? (Math.sin(this.t * 80) > 0 ? 1 : -1) : 0;
     const key = d.kind === 'belt' ? `s:${s.key}:${s.rot}:${s.shape || 's'}:${f}` : `s:${s.key}:${s.rot}:${f}`;
     S.draw(this.ctx, key, s.x * TILE + this.ox + sh, s.y * TILE + this.oy, false, s.paint || 0);
@@ -394,7 +394,7 @@ export class Renderer {
     if (L.working && !s.working) return;
     if (s.def.kind === 'campfire' && !s.working) return;
     let k = 1;
-    if (s.def.kind === 'campfire' || s.key === 'oil_lamp' || s.key === 'garden_lantern') k = 0.92 + Math.sin(this.t * 11 + s.id) * 0.05 + Math.sin(this.t * 23.7 + s.id * 3) * 0.03;
+    if (s.def.kind === 'campfire' || L.flicker) k = 0.92 + Math.sin(this.t * 11 + s.id) * 0.05 + Math.sin(this.t * 23.7 + s.id * 3) * 0.03;
     if (L.power) k *= 0.5 + 0.5 * (s.power === undefined ? 1 : s.power);
     this.addLight(s.x + s.w / 2, s.y + s.h / 2, L.r, L.color, k);
   }

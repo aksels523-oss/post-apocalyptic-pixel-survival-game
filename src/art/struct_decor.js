@@ -1,6 +1,6 @@
 // Structures: decor (rug, plants, banner, sign, statue, fountain, chimes, lamps) + farming.
 import { K, PD, PMI, PL, A, rect, hl, vl, H } from './struct_util.js';
-import { build, shR, shE } from './struct_furn.js';
+import { build, shR, shE, flame } from './struct_furn.js';
 
 const W = [K.wood0, K.wood1, K.wood2, K.wood3, K.wood4];
 const ST = [K.stn0, K.stn1, K.stn2, K.stn3, K.stn4];
@@ -217,6 +217,17 @@ function oilLamp(f) {
     rect(p, 4, 20, 8, 4, K.amb1); hl(p, 4, 11, 20, K.amb2); vl(p, 4, 20, 23, K.amb2); p.set(5, 21, K.amb3); vl(p, 11, 21, 23, K.amb0);
     rect(p, 5, 24, 6, 1, K.amb0);
   }, (out) => shE(out, 8.5, 24.5, 4, 1.2, 0.3));
+}
+// ---------------------------------------------------------------- standing torch (16x26, T10, 4 frames)
+function torchStand(f) {
+  return build(16, 26, (p) => {
+    // stake, pushed into the ground
+    vl(p, 7, 12, 24, W[2]); vl(p, 8, 12, 24, W[1]); p.set(7, 15, W[3]); p.set(7, 20, W[3]); p.set(8, 24, W[0]);
+    // oiled rag wrapped round the head
+    rect(p, 6, 9, 4, 4, K.dry1); hl(p, 6, 9, 9, K.dry2); vl(p, 6, 10, 12, K.dry2); hl(p, 6, 9, 11, K.ink2); p.set(9, 12, K.dry0);
+    flame(p, 8, 9, f, 0.62);
+    p.set(7, 9, K.amb4); p.set(8, 9, K.amb3);
+  }, (out) => shE(out, 8.5, 24.5, 2.6, 1, 0.3));
 }
 function gardenLantern(f) {
   return build(16, 26, (p) => {
@@ -462,6 +473,7 @@ export function registerDecor(S, add) {
   for (let f = 0; f < 4; f++) add('wind_chime', 0, f, windChime(f), 16);
   for (let f = 0; f < 2; f++) add('oil_lamp', 0, f, oilLamp(f), 10);
   for (let f = 0; f < 2; f++) add('garden_lantern', 0, f, gardenLantern(f), 10);
+  for (let f = 0; f < 4; f++) add('torch_stand', 0, f, torchStand(f), 10);
   add('electric_lamp', 0, 0, electricLamp(false), 16); S.add('s:electric_lamp:0:off', electricLamp(true), 0, 16, { paint: DECOR_PAINT.electric_lamp });
   add('lamp_post', 0, 0, lampPost(false), 30); S.add('s:lamp_post:0:off', lampPost(true), 0, 30, { paint: DECOR_PAINT.lamp_post });
   for (let f = 0; f < 2; f++) add('string_lights', 0, f, stringLights(f), 18);

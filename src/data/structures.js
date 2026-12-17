@@ -59,8 +59,10 @@ export const STRUCTURES = [
   S('statue', 'Statue', 'decor', { kind: 'decor', hp: 200, art: { top: 22 } }),
   S('fountain', 'Fountain', 'decor', { kind: 'decor', w: 2, h: 2, hp: 200, art: { top: 12, frames: 4 } }),
   S('wind_chime', 'Wind chime', 'decor', { kind: 'decor', solid: false, hp: 20, art: { top: 16, frames: 4 } }),
-  S('oil_lamp', 'Oil lamp', 'decor', { kind: 'light', solid: false, hp: 30, art: { top: 10, frames: 2 }, light: { r: 5, color: '#ffc46b' } }),
-  S('garden_lantern', 'Garden lantern', 'decor', { kind: 'light', hp: 40, art: { top: 10, frames: 2 }, light: { r: 4.5, color: '#ffb35c' } }),
+  S('oil_lamp', 'Oil lamp', 'decor', { kind: 'light', solid: false, hp: 30, art: { top: 10, frames: 2 }, alwaysAnim: true, light: { r: 5, color: '#ffc46b', flicker: true } }),
+  S('garden_lantern', 'Garden lantern', 'decor', { kind: 'light', hp: 40, art: { top: 10, frames: 2 }, alwaysAnim: true, light: { r: 4.5, color: '#ffb35c', flicker: true } }),
+  // placed from a torch (item: the item that places it and that picking it up gives back)
+  S('torch_stand', 'Torch', 'decor', { kind: 'light', item: 'torch', solid: false, hp: 10, art: { top: 10, frames: 4 }, alwaysAnim: true, light: { r: 5.5, color: '#ffb35c', flicker: true }, desc: 'A torch stuck in the ground. Burns all night.' }),
   S('electric_lamp', 'Electric lamp', 'decor', { kind: 'light', hp: 50, art: { top: 16 }, power: 5, light: { r: 8, color: '#fff0c2', power: true }, paint: true }),
   S('lamp_post', 'Lamp post', 'decor', { kind: 'light', hp: 120, art: { top: 30 }, power: 6, light: { r: 9.5, color: '#ffe7a8', power: true }, paint: true }),
   S('string_lights', 'String lights', 'decor', { kind: 'light', solid: false, hp: 20, art: { top: 18, frames: 2 }, power: 1, light: { r: 3.5, color: '#ffd28a', power: true } }),

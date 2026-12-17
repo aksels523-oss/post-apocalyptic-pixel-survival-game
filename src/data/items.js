@@ -28,7 +28,7 @@ I('bone', 'Bone', 'res', { value: 1 });
 I('leather', 'Leather', 'res', { value: 4 });
 I('feather', 'Feather', 'res', { value: 1 });
 I('cotton', 'Cotton', 'res', { value: 2 });
-I('glowcap', 'Glowcap', 'res', { value: 4, desc: 'A softly glowing mushroom. Lights up planters.' });
+I('glowcap', 'Glowcap', 'res', { value: 4, plant: 'glowcap', desc: 'A softly glowing mushroom. Hold it and click the ground to plant it: it glows all night.' });
 I('honey', 'Honey', 'food', { food: { hunger: 10, stamina: 30, health: 3 }, value: 6 });
 
 // ---------------- food & drink ----------------
@@ -153,6 +153,8 @@ A('satchel', 'Satchel', 'back', { slots: 6, value: 8 });
 A('backpack', 'Backpack', 'back', { slots: 12, value: 24 });
 A('big_pack', 'Expedition pack', 'back', { slots: 20, value: 70 });
 A('torch', 'Torch', 'light', { light: 5.5, flicker: true, value: 1 });
+items[items.length - 1].stack = 20;   // torches stack: wear one, stick the rest in the ground
+items[items.length - 1].desc = 'Wear one in your light slot, or hold it and click the ground to stick it there.';
 A('lantern', 'Lantern', 'light', { light: 7, value: 14 });
 A('headlamp', 'Headlamp', 'light', { light: 9.5, value: 45 });
 
@@ -170,7 +172,9 @@ I('blueprint', 'Old blueprint', 'misc', { stack: 10, value: 60, desc: 'Use it to
 I('rover', 'Rover', 'misc', { stack: 1, value: 300, place: { kind: 'vehicle', key: 'rover' }, desc: 'Place it, press E to drive. Runs on coal or fuel cells.' });
 
 // ---------------- placeables (generated) ----------------
-for (const s of STRUCTURES) I(s.key, s.name, 'place', { stack: s.w * s.h > 2 ? 10 : 50, place: { kind: 'structure', key: s.key }, value: 5, desc: s.desc });
+for (const s of STRUCTURES) if (!s.item) I(s.key, s.name, 'place', { stack: s.w * s.h > 2 ? 10 : 50, place: { kind: 'structure', key: s.key }, value: 5, desc: s.desc });
+// structures placed from an item that also does something else (a torch is worn for light, or stuck in the ground)
+for (const s of STRUCTURES) if (s.item) { const it = items.find((i) => i.id === s.item); if (it) it.place = { kind: 'structure', key: s.key }; }
 for (const b of BLOCKS) if (b.built) I(b.key, b.name, 'place', { stack: 99, place: { kind: 'block', key: b.key }, value: 2 });
 for (const f of FLOORS) I(f.key, f.name, 'place', { stack: 99, place: { kind: 'floor', key: f.key }, value: 1 });
 

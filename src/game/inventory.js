@@ -9,6 +9,7 @@ export class Inventory {
     this.size = size;
     this.slots = new Array(size).fill(null);
     this.filter = opts.filter || null;   // (id) => bool : which items may enter
+    this.slotMax = opts.slotMax || 0;    // most items one slot holds, whatever the item's stack (gear: 1)
     this.rev = 0;                        // bumps on change (UI refresh)
     this.onChange = null;
   }
@@ -31,16 +32,17 @@ export class Inventory {
   // How many of id could be added.
   room(id) {
     if (!this.accepts(id)) return 0;
-    const max = stackOf(id); let r = 0;
+    const max = this.maxIn(id); let r = 0;
     for (const s of this.slots) { if (!s) r += max; else if (s.id === id && !s.d) r += Math.max(0, max - s.n); }
     return r;
   }
   canAdd(id, n = 1) { return this.room(id) >= n; }
+  maxIn(id) { return this.slotMax ? Math.min(this.slotMax, stackOf(id)) : stackOf(id); }
   // Adds items; returns how many could NOT be added. d: item data (forces separate slot).
   add(id, n = 1, d = null) {
     if (n <= 0) return 0;
     if (!this.accepts(id)) return n;
-    const max = stackOf(id);
+    const max = this.maxIn(id);
     let left = n;
     if (!d && max > 1) {
       for (const s of this.slots) {

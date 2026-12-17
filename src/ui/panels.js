@@ -56,7 +56,13 @@ export function quickMoveFactory(game, other = null) {
         if (!to || !to.accepts(s.id)) { game.toast(`${itemName(s.id)} doesn't go in there.`, { kind: 'bad', time: 2 }); return; }
         const left = to.add(s.id, s.n, s.d); inv.set(i, left > 0 ? { ...s, n: left } : null); return;
       }
-      if (d && d.wear) { const gi = EQUIP_SLOTS.indexOf(d.wear.slot); const cur = p.gear.slots[gi]; p.gear.set(gi, { ...s, n: 1 }); if (s.n > 1) inv.set(i, { ...s, n: s.n - 1 }); else inv.set(i, cur || null); return; }
+      if (d && d.wear) {
+        const gi = EQUIP_SLOTS.indexOf(d.wear.slot), cur = p.gear.slots[gi];
+        p.gear.set(gi, { ...s, n: 1 });
+        if (s.n > 1) { inv.set(i, { ...s, n: s.n - 1 }); if (cur) game.giveItem(cur.id, cur.n, cur.d || null); }   // what was worn goes back in the bag
+        else inv.set(i, cur || null);
+        return;
+      }
       // hotbar <-> bag
       const [from, to] = i < HOTBAR ? [HOTBAR, inv.size] : [0, HOTBAR];
       let left = s.n;
@@ -218,7 +224,7 @@ const BUILD_CATS = [...STRUCTURE_CATS];
 function buildablesIn(cat) {
   if (cat === 'walls') return BLOCKS.filter((b) => b.built).map((b) => b.key);
   if (cat === 'floors') return FLOORS.map((f) => f.key);
-  return STRUCTURES.filter((s) => s.cat === cat).map((s) => s.key);
+  return STRUCTURES.filter((s) => s.cat === cat).map((s) => s.item || s.key);
 }
 export function buildPanel(game) {
   const ui = game.ui, b = game.build, cr = game.crafting;

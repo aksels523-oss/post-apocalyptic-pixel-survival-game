@@ -44,7 +44,7 @@ export class Player extends Entity {
     // needs 0..100 (100 = fine). warmth: body comfort 0 (freezing) .. 50 (fine) .. 100 (overheated)
     this.stats = { hunger: 100, thirst: 100, energy: 100, stamina: 100, warmth: 50, ...(o.stats || {}) };
     this.inv = new Inventory(BASE_SLOTS);
-    this.gear = new Inventory(EQUIP_SLOTS.length, { filter: (id) => !!(ITEM[id] && ITEM[id].wear) });
+    this.gear = new Inventory(EQUIP_SLOTS.length, { filter: (id) => !!(ITEM[id] && ITEM[id].wear), slotMax: 1 });
     this.hot = o.hot || 0;
     this.spawnX = o.spawnX ?? this.x; this.spawnY = o.spawnY ?? this.y;
     this.bed = o.bed || null;       // {x,y} of the bed that sets respawn

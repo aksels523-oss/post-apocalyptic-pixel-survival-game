@@ -30,6 +30,7 @@ export const STRUCT_ART_INFO = {
   wind_chime: { loop: [0, 1, 2, 3] },
   oil_lamp: { light: [8, 6], loop: [0, 1] },
   garden_lantern: { light: [8, 0], loop: [0, 1] },
+  torch_stand: { light: [8, -4], loop: [0, 1, 2, 3] },
   electric_lamp: { light: [8, -7], off: 's:electric_lamp:0:off' },
   lamp_post: { light: [8, -24], off: 's:lamp_post:0:off' },
   string_lights: { light: [8, -9], loop: [0, 1], off: 's:string_lights:0:off' },

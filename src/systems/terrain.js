@@ -85,6 +85,11 @@ class Terrain {
           if (gd && gd.till && !t.floor) return ok(g, t, { label: 'Till the soil first (hold a hoe)', icon: 'i:hoe', disabled: 'till first' });
           return null;
         }
+        if (d.plant) {   // planted as it is, anywhere on land, floors too (a glowcap)
+          const gd = GROUND_BY_ID[t.ground];
+          if (t.obj || t.struct || t.block || !gd || gd.water) return null;
+          return ok(g, t, { label: `Plant ${d.name}`, icon: 'i:' + id });
+        }
         if (d.sapling !== undefined) {
           if (!emptyTile(t)) return null;
           const gd = GROUND_BY_ID[t.ground];
@@ -101,7 +106,8 @@ class Terrain {
           const s = w.structAt(t.x, t.y);
           if (s && s.def.kind === 'planter') { s.st.crop = d.seed; s.st.stage = 0; s.st.prog = 0; w.touchStruct(s); }
           else { const crop = SEED_TO_CROP[id] || d.seed; if (!O[crop]) return false; w.setObj(t.x, t.y, O[crop], 0); }
-        } else w.setObj(t.x, t.y, O.sapling, d.sapling & 3);
+        } else if (d.plant) { if (!O[d.plant]) return false; w.setObj(t.x, t.y, O[d.plant], 0); }
+        else w.setObj(t.x, t.y, O.sapling, d.sapling & 3);
         p.inv.remove(id, 1);
         g.sfxAt('plant', t.x + 0.5, t.y + 0.5);
         g.fx.burst(t.x + 0.5, t.y + 0.8, '#7fb04a', 4, { speed: 0.8 });
