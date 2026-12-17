@@ -9,10 +9,10 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 9: item payments fixed, artifact version 1797533199-2325)
+## Status (checkpoint 10: weather, music, font fixed; artifact version 1797534137-f4e6)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay` (Playwright; screenshots
-in `out/smoke`). Every step should end with `no console errors`, and `pay checks ... ALL OK`.
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,weather` (Playwright;
+screenshots in `out/smoke`). It should end with `no console errors`, `pay checks ... ALL OK` and `weather ... OK`.
 
 Published as a private claude.ai artifact: slug `ac2720e5-d67d-42ac-92e0-ad1fd3f22c36`,
 capabilities `{db:{}, user:{}, downloads:true, ui:{claims:"all"}}`. To update it: build, then
@@ -44,9 +44,14 @@ Done in checkpoint 9: `Inventory.remove()` returns the count taken, and eight ca
 pay through `inv.take(id, n)`; `tests/unit/inventory.test.mjs` forbids comparing `remove()` with a number.
 Also: turret line of sight and leading, raider pathing past the 24-tile window (partial paths head
 for its edge), raids use the oldest flag, hand ore mining, drills mine their tiles in turn.
+Done in checkpoint 10: weather never started at normal speed (a snap to zero ate each 60 Hz step;
+only sleeping got past it); weather sounds asked the wrong hook; the 'danger' music now plays in raids
+and when hunted; the font's fi/fl ligatures drew as "A" (now off everywhere, `tests/unit/ui.test.mjs`);
+the research panel fits 720 px tall screens (`cls: 'fit'`). Static scans found no other broken
+hook names, cross-system calls or bad item/structure ids. Every panel fits at 1280x720 and 1366x768.
 1. More playtests where bugs are likely: research tiers past mechanization, settlers over several days,
    trader buy/sell edge cases, terraformer end-to-end with real resources, rover over long distances.
-2. UI polish: check every panel at small laptop sizes (1280x720, 1366x768), dim mode.
+2. UI polish: panels and dim mode checked; the trader, rover and settler panels are still unchecked at small sizes.
 3. Republish the artifact after each batch of fixes (`publish_files`, see above).
 
 ## Working rules
