@@ -611,6 +611,15 @@ class Creatures {
       game.toast('The raiders are gone. You held the outpost.', { kind: 'good' });
     }
   }
+  // music (game.ask): tense while raiders are at the outpost or something hunts you, for a few seconds after
+  musicMood() {
+    const g = this.g, p = g && g.player; if (!p) return undefined;
+    let threat = !!(this.raid && this.raid.active);
+    if (!threat) for (const e of g.world.entities) if (e.kind === 'mob' && !e.dead && !e.removed && e.target === p && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < 18) { threat = true; break; }
+    const now = g.world.t;
+    if (threat) this._dangerT = now;
+    return this._dangerT != null && now - this._dangerT < 8 && now >= this._dangerT ? 'danger' : undefined;
+  }
   // the outpost raids go for: the same flag settlers and traders call home (the oldest one)
   _flag() {
     const P = this.g.sys.people, b = P && P.base && P.base();

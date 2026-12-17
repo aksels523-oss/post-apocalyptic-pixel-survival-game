@@ -4,7 +4,7 @@
 import { buildArt } from './art/index.js';
 import { S } from './art/core.js';
 import { SaveManager, newWorldId } from './save/save.js';
-import { Audio } from './engine/audio.js';
+import { Audio, audioDebug } from './engine/audio.js';
 import { Input } from './engine/input.js';
 import { Loop } from './engine/loop.js';
 import { Game } from './game/game.js';
@@ -314,7 +314,7 @@ async function boot() {
       Audio.setTimeOfDay(w.hour);
       const mood = game.ask('musicMood') || (w.isNight ? 'night' : 'day');
       Audio.setMood(mood);
-      const wi = game.ask('weatherInfo');
+      const wi = game.weatherInfo ? game.weatherInfo() : null; // set by the weather system
       if (wi && wi.kind) Audio.setWeather(wi.kind, wi.intensity ?? 1); else Audio.setWeather('clear', 0);
     }
   }, (dt) => {
@@ -330,7 +330,7 @@ async function boot() {
   if (bootEl) bootEl.remove();
   await title.show();
   // debugging handle for tests (no secrets here: the game object only)
-  window.__melimos = { app, game, S };
+  window.__melimos = { app, game, S, audioDebug };
 }
 
 boot().catch((e) => {

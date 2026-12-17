@@ -445,6 +445,23 @@ if (steps.includes('pay')) {
   console.log('pay', JSON.stringify({ ranged, rover, paper, green, turret: tur }));
   console.log('pay checks', JSON.stringify(ok), Object.values(ok).every(Boolean) ? 'ALL OK' : 'PAY FAIL');
 }
+if (steps.includes('weather')) {
+  // weather has to build up at a normal frame rate (it once could only start below 36 fps), and the
+  // sound follows it; something hunting you turns the music tense, and it calms down after
+  const A = () => ev(() => { const g = window.__melimos.game, d = window.__melimos.audioDebug(), i = g.weatherInfo(); return { info: i.kind, level: +i.intensity.toFixed(2), wet: i.wet, sound: d.weather, mood: d.wantMood }; });
+  await ev(() => { const g = window.__melimos.game; for (const e of g.world.entities) if (e.kind === 'mob') e.removed = true; g.sys.weather.setWeather('rain'); });
+  await page.waitForTimeout(3000);
+  const rain = await A();
+  await shot('24-rain');
+  await ev(() => { const g = window.__melimos.game, w = g.world, p = g.player; p.invulnerable = true; const m = w.entityFactory({ t: 'ghoul', x: p.x + 5, y: p.y }); w.addEntity(m); m.target = p; });
+  await page.waitForTimeout(1500);
+  const hunted = await A();
+  await ev(() => { const g = window.__melimos.game; for (const e of g.world.entities) if (e.kind === 'mob') e.removed = true; g.sys.weather.setWeather('clear'); });
+  await page.waitForTimeout(10000);
+  const after = await A();
+  const ok = rain.info === 'rain' && rain.level > 0.1 && rain.sound === 'rain' && hunted.mood === 'danger' && after.mood !== 'danger';
+  console.log('weather', JSON.stringify({ rain, hunted, after }), ok ? 'OK' : 'WEATHER FAIL');
+}
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no console errors');

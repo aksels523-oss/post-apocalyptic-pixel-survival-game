@@ -313,6 +313,7 @@ export function audioDebug() {
   return {
     ctx: st.ctx, state: st.ctx ? st.ctx.state : 'none', muted: st.muted, graph: !!st.mix,
     voices: st.voices.length, trash: st.trash.length, trashNodes,
+    wantMood: st.mood, weather: st.weather, weatherLevel: st.wint,
     mood: st.player ? st.player.mood : 'none', playerNotes: st.player ? st.player.live.length : 0, fading: st.fading.length,
     layers: st.amb ? Object.keys(st.amb.L) : [], loops: Object.keys(st.loops).filter((n) => st.loops[n].inst),
     ...st.stats,

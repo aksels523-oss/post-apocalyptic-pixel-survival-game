@@ -86,7 +86,8 @@ class Weather {
     if ((this._ct = (this._ct || 0) - dt) <= 0) { this._ct = 2; this._climate(); }
     const rate = dt / (game.timeScale > 1 ? 2 : 14);
     this.intensity += Math.max(-rate, Math.min(rate, this.target - this.intensity));
-    if (this.intensity < 0.002) this.intensity = 0;
+    // snap to zero only on the way out: one frame's step up is below this at 60 fps
+    if (this.target === 0 && this.intensity < 0.002) this.intensity = 0;
     this._refresh();
     // lightning
     if (this.info.kind === 'storm' && this.intensity > 0.6 && game.timeScale === 1) {
