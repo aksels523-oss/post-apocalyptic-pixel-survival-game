@@ -105,7 +105,7 @@ export class Player extends Entity {
     return ['idle', Math.floor(this.age * 2) & 1];
   }
   draw(r, ghost = false) {
-    if (this.hidden) return;
+    if (this.hidden || this.inVehicle) return;   // inVehicle: the rover draws instead
     if (!ghost) drawShadow(r, this.x, this.y);
     const [anim, frame] = this.animState();
     const key = humanKey(this.look, this.dir, anim, frame);

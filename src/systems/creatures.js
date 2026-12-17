@@ -3,6 +3,7 @@
 // stray with meat), projectiles for bows and guns, turrets and traps.
 import { registerSystem } from '../game/game.js';
 import { registerEntity } from '../entities/registry.js';
+import { esc } from '../ui/ui.js';
 import { Entity, dirFromVec } from '../entities/entity.js';
 import { MOBS } from '../data/mobs.js';
 import { BIOMES } from '../data/biomes.js';
@@ -311,7 +312,7 @@ export class Pet extends Entity {
     const p = game.player, w = game.world;
     this.animT += dt;
     if (this.dead) return;
-    if (this.down > 0) { this.down -= dt; if (this.down <= 0) { this.hp = this.maxHp * 0.5; game.toast(`${this.name} is back on their paws.`); } this.moving = false; return; }
+    if (this.down > 0) { this.down -= dt; if (this.down <= 0) { this.hp = this.maxHp * 0.5; game.toast(`${esc(this.name)} is back on their paws.`); } this.moving = false; return; }
     if (this.atkCd > 0) this.atkCd -= dt;
     if (this.atkT > 0) { this.atkT -= dt; if (this.atkT <= 0.1 && this.target && !this._struck) { this._struck = true; if (Math.hypot(this.target.x - this.x, this.target.y - this.y) < 1.4) game.hurt(this.target, this.def.dmg, this, { knock: 3 }); } }
     if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + dt * 0.6);
@@ -347,7 +348,7 @@ export class Pet extends Entity {
       const loot = ['bone', 'scrap', 'berries', 'fiber', 'stone', 'seed_carrot', 'seed_potato', 'cloth', 'wire'].filter((id) => ITEM[id]);
       const id = loot[Math.floor(rnd() * loot.length)];
       game.spawnDrop(this.x, this.y, id, 1 + (rnd() < 0.3 ? 1 : 0));
-      game.toast(`${this.name} found something!`, { kind: 'good' });
+      game.toast(`${esc(this.name)} found something!`, { kind: 'good' });
       game.sfxAt('dog_bark', this.x, this.y);
     }
   }
@@ -355,7 +356,7 @@ export class Pet extends Entity {
   onDeath(game) {
     // pets never die for good: they get knocked out and recover
     this.dead = false; this.hp = 1; this.down = 20; this.target = null;
-    game.toast(`${this.name} is hurt and lies down for a while…`, { kind: 'bad' });
+    game.toast(`${esc(this.name)} is hurt and lies down for a while…`, { kind: 'bad' });
   }
   get keepOnDeath() { return true; }
   animState() {
@@ -446,7 +447,7 @@ class Creatures {
     const pet = new Pet({ x: stray.x, y: stray.y, name, fur: stray.variant % 6 });
     stray.removed = true; g.world.markModifiedAt(stray.x, stray.y);
     g.world.addEntity(pet); this.pets.push(pet);
-    g.toast(`${name} wants to come with you!`, { kind: 'good', time: 4 });
+    g.toast(`${esc(name)} wants to come with you!`, { kind: 'good', time: 4 });
     g.sfx('level_up');
     g.events.emit('petAdopted', pet);
     if (g.ui) g.ui.prompt('Name your dog', 'Name', name, 16).then((n) => { if (n && n.trim()) pet.name = n.trim().slice(0, 16); });

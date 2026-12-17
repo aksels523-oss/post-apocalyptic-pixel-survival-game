@@ -78,6 +78,9 @@ if (steps.includes('factory')) {
   // arc smelter through a pole; a research terminal on its backup cell; a sorter splitting a mixed belt.
   const r = await page.evaluate(async () => {
     const g = window.__melimos.game, w = g.world, p = g.player;
+    // start clean: morning, no leftover mobs from the combat step, full health
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    w.t = (9 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; p.hp = p.maxHp;
     const X = Math.floor(p.x) + 3, Y = Math.floor(p.y) - 6;
     for (let y = Y - 1; y < Y + 14; y++) for (let x = X - 1; x < X + 16; x++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setObj(x, y, 0); w.set('block', x, y, 0); }
     for (let y = Y; y < Y + 2; y++) for (let x = X; x < X + 2; x++) w.setOre(x, y, 1, 50);
@@ -99,8 +102,10 @@ if (steps.includes('factory')) {
     const straight = w.addStructure('crate_small', X + 14, Y + 8, 0), up = w.addStructure('crate_small', X + 13, Y + 7, 0), down = w.addStructure('crate_small', X + 13, Y + 9, 0);
     p.x = X + 6.5; p.y = Y + 6.5;
     g.timeScale = 8;
+    const t0 = w.t, rt0 = performance.now(); let frames = 0; const fc = () => { frames++; if (performance.now() - rt0 < 7000) requestAnimationFrame(fc); }; requestAnimationFrame(fc);
     await new Promise((res) => setTimeout(res, 7000));
     g.timeScale = 1;
+    window.__factoryClock = { gameSeconds: Math.round(w.t - t0), fps: Math.round(frames / 7), paused: [...g.pauseReasons], ents: w.entities.length };
     const f = g.sys.factory;
     return {
       drill: [drill.working, drill.outs.count('iron_ore'), w.get('oreAmt', X, Y), Math.round(drill.st.burn || 0)],
@@ -115,11 +120,69 @@ if (steps.includes('factory')) {
     };
   });
   console.log('factory', JSON.stringify(r));
+  console.log('factory clock', JSON.stringify(await page.evaluate(() => window.__factoryClock)));
   await page.waitForTimeout(400);
   await shot('10-factory');
   await page.keyboard.press('KeyT'); await page.waitForTimeout(350);
   await shot('11-research');
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+}
+if (steps.includes('people')) {
+  // Outpost with a flag, beds and a crate; a survivor joins and farms; the trader visits; radio; notes; rover; ending.
+  const r = await page.evaluate(async () => {
+    const g = window.__melimos.game, w = g.world, p = g.player, P = g.sys.people;
+    const X = Math.floor(p.x) - 8, Y = Math.floor(p.y) + 3;
+    for (let y = Y - 2; y < Y + 12; y++) for (let x = X - 2; x < X + 18; x++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setObj(x, y, 0); w.set('block', x, y, 0); }
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    w.t = (9 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;    // 09:00 today
+    const flag = w.addStructure('outpost_flag', X, Y, 0);
+    w.addStructure('bed', X + 3, Y, 0); w.addStructure('bed', X + 4, Y, 0);
+    const crate = w.addStructure('crate_small', X + 6, Y, 0); crate.inv.add('bread', 5);
+    for (let i = 0; i < 4; i++) { w.setGround(X + 2 + i, Y + 5, 11); w.setObj(X + 2 + i, Y + 5, 40, i < 2 ? 4 : 1); }   // 2 ripe potatoes, 2 dry seedlings
+    const s = w.entityFactory({ t: 'settler', x: X + 8.5, y: Y + 3.5, data: { recruitable: true, home: { x: X + 8, y: Y + 3 } }, fresh: true });
+    w.addEntity(s);
+    const why = P.invite(s); s.job = 'farm';
+    w.addStructure('trade_post', X + 10, Y, 0); P.trader.next = w.day;
+    p.inv.add('scrip', 60);
+    const gen = w.addStructure('burner_generator', X + 13, Y + 4, 0); gen.fuel.add('coal', 5);
+    w.addStructure('power_pole', X + 12, Y + 2, 0); w.addStructure('radio_station', X + 13, Y + 1, 0);
+    g.events.emit('loreFound', { x: X, y: Y, kind: 'lore' });
+    g.timeScale = 4;
+    await new Promise((res) => setTimeout(res, 6000));
+    g.timeScale = 1;
+    P.radioT = 0; await new Promise((res) => setTimeout(res, 300));
+    const tiles = [0, 1, 2, 3].map((i) => w.get('obj', X + 2 + i, Y + 5) + ':' + (w.get('odata', X + 2 + i, Y + 5) & 15));
+    const tr = P.traderEnt;
+    const stock = P.trader.visit ? P.trader.visit.stock.map((e) => e.id + 'x' + e.n + '@' + e.price) : null;
+    const cheap = P.trader.visit && P.trader.visit.stock.find((e) => e.price <= 60);
+    const bought = cheap ? P.buy(cheap, 1) : 'none';
+    return { why, joined: s.joined, job: s.job, doing: s.doing, settlers: P.settlers.length, bed: s.bedId, crate: JSON.stringify([...crate.inv.totals()]), tiles,
+      trader: tr ? [!!tr.removed, +tr.x.toFixed(1), +tr.y.toFixed(1), tr.say] : null, stock, bought, scrip: p.inv.count('scrip'),
+      radio: P.log.length ? P.log[P.log.length - 1].text.slice(0, 60) : null, notes: P.notes.length, goal: P.currentGoal() && P.currentGoal().id, done: [...P.done] };
+  });
+  console.log('people', JSON.stringify(r));
+  await page.waitForTimeout(300);
+  await shot('12-outpost');
+  await page.keyboard.press('KeyJ'); await page.waitForTimeout(300); await shot('13-journal'); await page.keyboard.press('Escape');
+  await page.keyboard.press('KeyK'); await page.waitForTimeout(300); await shot('14-colony'); await page.keyboard.press('Escape');
+  await page.evaluate(() => { const g = window.__melimos.game, P = g.sys.people; g.ui.open(P.tradePanel()); });
+  await page.waitForTimeout(300); await shot('15-trade'); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  // rover
+  const rv = await page.evaluate(async () => {
+    const g = window.__melimos.game, w = g.world, p = g.player, V = g.sys.vehicles;
+    const v = w.entityFactory({ t: 'rover', x: p.x + 1.5, y: p.y }); w.addEntity(v); V.rovers.push(v); v.fuel.add('coal', 3);
+    V.getIn(v); const x0 = p.x, f0 = v.burn + v.fuel.count('coal') * 40;
+    return { x0, f0, riding: !!V.riding };
+  });
+  await page.keyboard.down('KeyD'); await page.waitForTimeout(1200); await page.keyboard.up('KeyD');
+  await shot('16-rover');
+  const rv2 = await page.evaluate(() => { const g = window.__melimos.game, p = g.player, V = g.sys.vehicles, v = V.rovers[0]; const out = { x1: p.x, fuel: v.burn + v.fuel.count('coal') * 40 }; V.getOut(); out.after = [!!V.riding, !!p.inVehicle]; return out; });
+  console.log('rover', JSON.stringify({ ...rv, ...rv2, tilesDriven: +(rv2.x1 - rv.x0).toFixed(1) }));
+  // ending
+  await page.evaluate(() => window.__melimos.game.events.emit('terraformed', 0, 0));
+  await page.waitForTimeout(5200); await shot('17-ending');
+  console.log('ending open:', await page.evaluate(() => window.__melimos.game.ui.isOpen('ending')));
+  await page.keyboard.press('Escape');
 }
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);

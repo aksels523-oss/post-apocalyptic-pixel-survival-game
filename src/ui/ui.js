@@ -32,6 +32,8 @@ export function icon(key, scale = 2, cls = 'icon', paint = 0) {
   return img;
 }
 export const itemName = (id) => (ITEM[id] ? ITEM[id].name : id);
+// Escape text for the few places that build HTML strings (toasts): names typed by players or read from save files.
+export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export function itemIconKey(id) {
   if (S.has('i:' + id)) return 'i:' + id;
   return null;

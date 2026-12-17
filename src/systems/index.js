@@ -6,3 +6,5 @@ import './terrain.js';
 import './creatures.js';
 import './factory.js';
 import './research.js';
+import './people.js';
+import './vehicle.js';
