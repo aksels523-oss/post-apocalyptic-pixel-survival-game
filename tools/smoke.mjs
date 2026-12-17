@@ -222,7 +222,14 @@ if (steps.includes('start')) {
     }
     if (!best) return 'none';
     p.x = best[0] + 0.5; p.y = best[1] + 0.5; g.camera.follow(p.x, p.y, 0, true);
-    return { at: best, score: bs };
+    // a new world puts starter rocks by the spawn: do the same here when rocks in view are few
+    let rocks = count(best[0], best[1], [12, 13]);
+    for (const [dx, dy] of [[3, 2], [5, -2], [-4, 3], [6, 1], [-5, -2]]) {
+      if (rocks >= 3) break;
+      const x = best[0] + dx, y = best[1] + dy;
+      if (!w.obj(x, y) && !w.isWater(x, y) && !w.structAt(x, y) && !w.block(x, y)) { w.setObj(x, y, 12); rocks++; }
+    }
+    return { at: best, score: bs, from: [x0, y0] };
   });
   if (moved) { console.log('start: moved to fresh land at', JSON.stringify(moved)); await page.waitForTimeout(600); }
   const hostiles0 = await ev(() => { const g = window.__melimos.game, w = g.world, p = g.player; for (const e of w.entities) if (e.kind === 'mob') e.removed = true; w.t = (9 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; p.invulnerable = true; const h = g.difficulty.hostiles; g.difficulty.hostiles = false; return h; });
@@ -293,6 +300,7 @@ if (steps.includes('start')) {
   }
   await ev((h) => { const g = window.__melimos.game; g.difficulty.hostiles = h; g.player.invulnerable = false; }, hostiles0);
   console.log('start', JSON.stringify({ wood, stone, fiber, axe, buildCards: cards, fire, ore }));
+  if (moved && moved.from) await ev((xy) => { const g = window.__melimos.game, p = g.player; p.x = xy[0] + 0.5; p.y = xy[1] + 0.5; g.camera.follow(p.x, p.y, 0, true); }, moved.from);
 }
 if (steps.includes('life')) {
   // A longer stretch of ordinary play, driven by real clicks on tiles: farming, sleeping, a raid,
@@ -433,6 +441,7 @@ if (steps.includes('pay')) {
   await hold('rover');
   const rov0 = await ev(() => window.__melimos.game.sys.vehicles.rovers.length);
   const [px, py] = await ev(() => [Math.floor(window.__melimos.game.player.x), Math.floor(window.__melimos.game.player.y)]);
+  await ev(([x, y]) => { const w = window.__melimos.game.world; for (let dx = 1; dx <= 3; dx++) for (let dy = -1; dy <= 1; dy++) w.setObj(x + dx, y + dy, 0); }, [px, py]);   // room to park
   await clickTile(px + 2, py, 700);
   const rover = await ev((r0) => { const g = window.__melimos.game; return { parked: g.sys.vehicles.rovers.length - r0, inBag: g.player.inv.count('rover') }; }, rov0);
   await hold(null);
@@ -556,6 +565,65 @@ if (steps.includes('fuel')) {
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     const ok = Object.values(fu).filter((v) => typeof v === 'boolean');
     console.log('fuel checks', JSON.stringify(fu), ok.every(Boolean) ? 'ALL OK' : 'FUEL FAIL');
+  }
+}
+if (steps.includes('storage')) {
+  // Crafting and building with the materials in a crate beside the player and none in the bag: the
+  // craft menu (C) makes a campfire, the build menu (B) places a workbench, and from 15 tiles away the
+  // crate no longer counts. Prints `storage checks ... ALL OK` or `STORAGE FAIL`.
+  const st = {};
+  const spot = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, V = g.sys.vehicles;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true; if (V.riding) V.getOut();
+    w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    const clear = (x0, y0) => { for (let x = x0; x < x0 + 12; x++) for (let y = y0; y < y0 + 7; y++) if (w.isWater(x, y) || w.block(x, y) || w.structAt(x, y)) return false; return true; };
+    const crafting = (x0, y0) => { for (let x = x0 - 8; x < x0 + 20; x++) for (let y = y0 - 8; y < y0 + 15; y++) { const s = w.structAt(x, y); if (s && (s.inv || s.def.station)) return true; } return false; };
+    for (let r = 0; r < 40; r += 3) for (let a = 0; a < 8; a++) {
+      const x0 = Math.floor(p.x) + Math.round(Math.cos(a * Math.PI / 4) * r), y0 = Math.floor(p.y) - 3 + Math.round(Math.sin(a * Math.PI / 4) * r);
+      if (!clear(x0, y0) || crafting(x0, y0)) continue;
+      for (let x = x0; x < x0 + 12; x++) for (let y = y0; y < y0 + 7; y++) w.setObj(x, y, 0);
+      p.x = x0 + 4.5; p.y = y0 + 3.5; g.camera.follow(p.x, p.y, 0, true);
+      for (let i = 0; i < p.inv.size; i++) p.inv.slots[i] = null;
+      p.inv.changed();
+      const box = w.addStructure('crate_small', x0 + 2, y0 + 3, 0);
+      box.inv.add('wood', 30); box.inv.add('stone', 20);
+      return { x0, y0, box: [box.x, box.y] };
+    }
+    return null;
+  });
+  if (!spot) console.log('storage checks STORAGE FAIL: no clear spot');
+  else {
+    await page.waitForTimeout(400);
+    const now = () => ev(([x, y]) => { const g = window.__melimos.game, s = g.world.structAt(x, y), p = g.player; return { wood: s.inv.count('wood'), stone: s.inv.count('stone'), bagWood: p.inv.count('wood'), campfire: p.inv.count('campfire') }; }, spot.box);
+    await page.keyboard.press('KeyC'); await page.waitForTimeout(400);
+    st.note = await ev(() => [...document.querySelectorAll('.panel .dim')].map((e) => e.textContent).find((t) => /container/.test(t)) || '');
+    await page.locator('.panel input.text').first().fill('campfire'); await page.waitForTimeout(300);
+    await shot('34-craft-from-crate');
+    if (await page.locator('.panel .card:not(.off) .btn.small').count()) {
+      await page.locator('.panel .card:not(.off) .btn.small').first().click();
+      for (let i = 0; i < 20 && !(await now()).campfire; i++) await page.waitForTimeout(200);
+    }
+    const a = await now();
+    st.crafted = a.campfire === 1 && a.wood === 26 && a.stone === 15 && a.bagWood === 0;
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    // the build menu: a workbench (8 wood, 4 stone) from the crate
+    await page.keyboard.press('KeyB'); await page.waitForTimeout(400);
+    st.buildNote = await ev(() => [...document.querySelectorAll('.panel .dim')].map((e) => e.textContent).find((t) => /container/.test(t)) || '');
+    const wbCard = await ev(() => { const c = [...document.querySelectorAll('.panel .card')].find((c) => /^Workbench/.test(c.textContent)); if (!c) return null; const off = c.classList.contains('off'); c.click(); return { off }; });
+    await page.waitForTimeout(300);
+    await clickTile(spot.x0 + 7, spot.y0 + 2, 600);
+    await ev(() => window.__melimos.game.build.cancel());
+    const b = await now();
+    st.built = !!wbCard && !wbCard.off && (await ev(([x, y]) => { const s = window.__melimos.game.world.structAt(x, y); return s ? s.key : null; }, [spot.x0 + 7, spot.y0 + 2])) === 'workbench' && b.wood === 18 && b.stone === 11;
+    await shot('35-built-from-crate');
+    // 15 tiles away the crate is out of reach: nothing to craft a campfire with
+    await ev(() => { const g = window.__melimos.game, p = g.player; p.x += 15; g.camera.follow(p.x, p.y, 0, true); });
+    await page.waitForTimeout(300);
+    st.away = await ev(() => { const g = window.__melimos.game, cr = g.crafting; return cr.count('wood') === 0 && cr.nearStorage().length === 0; });
+    await ev(() => { const g = window.__melimos.game, p = g.player; p.x -= 15; g.camera.follow(p.x, p.y, 0, true); });
+    const ok = Object.values(st).filter((v) => typeof v === 'boolean');
+    console.log('storage checks', JSON.stringify(st), ok.every(Boolean) && /container/.test(st.note) && /container/.test(st.buildNote) ? 'ALL OK' : 'STORAGE FAIL');
   }
 }
 if (steps.includes('weather')) {

@@ -45,7 +45,7 @@ export class Build {
   cancel() { const had = this.cursor || this.remove; this.cursor = null; this.remove = false; this.dragLast = null; return !!had; }
   rotate(dir = 1) { this.rot = (this.rot + dir + 4) & 3; this.game.sfx('rotate'); }
   toggleRemove() { this.remove = !this.remove; this.cursor = null; this.game.sfx('ui_click'); }
-  count(id) { return this.game.player.inv.count(id); }
+  count(id) { return this.game.crafting.count(id); }   // the bag plus nearby storage
   canAfford(id) {
     const g = this.game;
     if (g.difficulty.freeBuild || this.count(id) > 0) return true;
@@ -87,12 +87,12 @@ export class Build {
     }
     return { ok: false, reason: '?' };
   }
-  // Pay for one item: from the bag, else craft it from materials.
+  // Pay for one item: from the bag or nearby storage, else craft it from materials (which may come
+  // from nearby storage too).
   _pay(id) {
     const g = this.game;
     if (g.difficulty.freeBuild) return true;
-    const inv = g.player.inv;
-    if (inv.count(id) > 0) { inv.remove(id, 1); return true; }
+    if (g.crafting.takeFrom(id, 1) === 1) return true;
     return g.crafting.craftNow(id);
   }
   place(id, tx, ty, rot = this.rot, quiet = false) {

@@ -1,6 +1,7 @@
 // Hand crafting: which recipes the player can use (by nearby stations and unlocks), a plan that
 // also makes missing intermediates from raw materials (one click crafts planks for the wall),
-// a timed queue, and instant crafting for the build menu.
+// a timed queue, and instant crafting for the build menu. Materials come from the bag first, then
+// from crates and shelves near the player (nearest first), so nothing needs taking out by hand.
 import { RECIPES, recipeAt, HAND_STATIONS } from '../data/recipes.js';
 import { ITEM } from '../data/items.js';
 
@@ -12,6 +13,9 @@ for (const r of RECIPES) {
 }
 export const handRecipesFor = (id) => BY_OUT.get(id) || [];
 export const HAND_RECIPES = RECIPES.filter((r) => r.at.some((a) => HAND_STATIONS.includes(a)));
+
+// Storage within this many tiles of the player (to its centre, plus one, as for stations) lends its contents.
+export const STORAGE_RADIUS = 5;
 
 export class Crafting {
   constructor(game) {
@@ -29,6 +33,36 @@ export class Crafting {
     }
     return out;
   }
+  // Storage (crates, shelves) near the player, nearest first.
+  nearStorage(radius = STORAGE_RADIUS) {
+    const g = this.game, p = g.player, out = [];
+    if (!p || !g.world) return out;
+    const r = radius + 1;
+    for (const s of g.world.structsIn(Math.floor(p.x - r), Math.floor(p.y - r), Math.floor(p.x + r), Math.floor(p.y + r))) {
+      if (!s.inv || s.removed || s.def.kind !== 'storage') continue;
+      const d = Math.hypot(s.cx - p.x, s.cy - p.y);
+      if (d <= r) out.push([d, s]);
+    }
+    return out.sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  }
+  // Where materials come from: the bag first, then nearby storage.
+  sources() { return [this.game.player.inv, ...this.nearStorage().map((s) => s.inv)]; }
+  // Everything usable for crafting, by item id (items with their own data, like worn tools, never count).
+  haveMap() {
+    const have = new Map();
+    for (const inv of this.sources()) for (const s of inv.slots) if (s && !s.d) have.set(s.id, (have.get(s.id) || 0) + s.n);
+    return have;
+  }
+  // How many of id the player can use: the bag plus nearby storage.
+  count(id) { let n = 0; for (const inv of this.sources()) n += inv.count(id); return n; }
+  // Changes whenever anything crafting reads changes (to redraw lists).
+  sourcesRev() { return this.nearStorage().map((s) => s.id + ':' + s.inv.rev).join(',') + '|' + this.game.player.inv.rev; }
+  // Takes up to n of id: the bag first, then the nearest storage. Returns how many it took.
+  takeFrom(id, n) {
+    let left = n;
+    for (const inv of this.sources()) { if (left <= 0) break; left -= inv.remove(id, left); }
+    return n - left;
+  }
   // Stations ever built (the build menu may use their recipes anywhere).
   knownStations() {
     const out = new Set(['hand', ...this.game.knownStations]);
@@ -38,11 +72,10 @@ export class Crafting {
   unlocked(r) { return !r.unlock || this.game.unlocks.has(r.unlock) || this.game.difficulty.freeBuild; }
   usable(r, stations) { return this.unlocked(r) && r.at.some((a) => stations.has(a)); }
 
-  // Plan `times` crafts of recipe r with the player's inventory.
-  // Returns { ok, used: Map(id->n taken from inventory), extra: Map(leftover intermediates), missing: Map, time, steps }
-  plan(r, times = 1, stations = this.nearStations()) {
-    const have = new Map();
-    for (const s of this.game.player.inv.slots) if (s && !s.d) have.set(s.id, (have.get(s.id) || 0) + s.n);
+  // Plan `times` crafts of recipe r with the bag and nearby storage (base: a haveMap() to reuse).
+  // Returns { ok, used: Map(id->n to take), extra: Map(leftover intermediates), missing: Map, time, steps }
+  plan(r, times = 1, stations = this.nearStations(), base = null) {
+    const have = new Map(base || this.haveMap());
     const used = new Map(), extra = new Map(), missing = new Map();
     const steps = [];
     let time = 0;
@@ -75,15 +108,16 @@ export class Crafting {
     return { ok: missing.size === 0, used, extra, missing, time, steps };
   }
   // How many times r could be crafted right now (0..max)
-  maxCraftable(r, stations, max = 99) {
+  maxCraftable(r, stations, max = 99, base = null) {
     if (!this.usable(r, stations)) return 0;
     if (this.game.difficulty.freeBuild) return max;
+    const have = base || this.haveMap();
     let lo = 0, hi = max;
-    if (!this.plan(r, 1, stations).ok) return 0;
-    while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (this.plan(r, mid, stations).ok) lo = mid; else hi = mid - 1; }
+    if (!this.plan(r, 1, stations, have).ok) return 0;
+    while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (this.plan(r, mid, stations, have).ok) lo = mid; else hi = mid - 1; }
     return lo;
   }
-  _consume(used) { const inv = this.game.player.inv; for (const [id, n] of used) inv.remove(id, n); }
+  _consume(used) { for (const [id, n] of used) this.takeFrom(id, n); }
   _refund(used) { for (const [id, n] of used) this.game.giveItem(id, n, null, { silent: true }); }
 
   // Queue `times` crafts. Returns true if queued.

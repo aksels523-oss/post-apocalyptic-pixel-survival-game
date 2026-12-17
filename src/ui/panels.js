@@ -155,6 +155,12 @@ const CRAFT_TABS = [
   ['food', 'Food', 'ui:hunger'], ['inter', 'Materials', 'ui:cat_production'], ['place', 'Buildings', 'ui:build'],
 ];
 const tabOf = (id) => { const c = ITEM[id] ? ITEM[id].cat : 'misc'; if (c === 'ammo' || c === 'mod') return 'weapon'; if (c === 'med') return 'food'; if (c === 'res' || c === 'misc' || c === 'data' || c === 'seed') return 'inter'; return c; };
+// "2 containers nearby": crates and shelves near the player, whose contents crafting and building use.
+function storageNote(cr) {
+  const n = cr.nearStorage().length;
+  return n ? `${n} ${n === 1 ? 'container' : 'containers'} nearby` : '';
+}
+
 export function craftPanel(game, opts = {}) {
   const ui = game.ui, cr = game.crafting;
   let tab = opts.tab || 'all', query = '';
@@ -167,23 +173,24 @@ export function craftPanel(game, opts = {}) {
       search.addEventListener('input', () => { query = search.value.toLowerCase(); renderList(); });
       search.addEventListener('keydown', (e) => e.stopPropagation());
       const list = h('div', { class: 'list scroll', style: { maxHeight: '58vh' } });
-      const near = h('div', { class: 'dim' }, 'Nearby: ' + [...stations].map((s) => STATION_NAMES[s] || s).join(', '));
+      const stored = storageNote(cr);
+      const near = h('div', { class: 'dim' }, 'Nearby: ' + [...stations].map((s) => STATION_NAMES[s] || s).join(', ') + (stored ? ` · materials also come from ${stored}` : ''));
       const renderList = () => {
         list.replaceChildren();
+        const stock = cr.haveMap();   // the bag plus nearby crates and shelves
         const seen = new Set();
         const recs = HAND_RECIPES.filter((r) => (tab === 'all' || tabOf(r.out) === tab) && (!query || itemName(r.out).toLowerCase().includes(query)) && (!opts.station || r.at.includes(opts.station)));
         const rows = [];
         for (const r of recs) {
           if (seen.has(r.id)) continue; seen.add(r.id);
           const unlocked = cr.unlocked(r), here = r.at.some((a) => stations.has(a));
-          const max = unlocked && here ? cr.maxCraftable(r, stations, 50) : 0;
+          const max = unlocked && here ? cr.maxCraftable(r, stations, 50, stock) : 0;
           rows.push({ r, unlocked, here, max });
         }
         rows.sort((a, b) => (b.max > 0) - (a.max > 0) || (b.here && b.unlocked) - (a.here && a.unlocked) || itemName(a.r.out).localeCompare(itemName(b.r.out)));
         for (const { r, unlocked, here, max } of rows.slice(0, 160)) {
-          const pl = unlocked && here ? cr.plan(r, 1, stations) : null;
-          const inv = game.player.inv;
-          const costs = Object.entries(r.inputs).map(([id, n]) => h('span', { class: 'cost' + (inv.count(id) >= n ? '' : pl && pl.ok ? ' dim' : ' miss'), title: itemName(id) }, icon(itemIconKey(id), 1), `${n}`));
+          const pl = unlocked && here ? cr.plan(r, 1, stations, stock) : null;
+          const costs = Object.entries(r.inputs).map(([id, n]) => h('span', { class: 'cost' + ((stock.get(id) || 0) >= n ? '' : pl && pl.ok ? ' dim' : ' miss'), title: itemName(id) }, icon(itemIconKey(id), 1), `${n}`));
           const why = !unlocked ? h('span', { class: 'dim' }, icon('ui:lock', 1), ' research') : !here ? h('span', { class: 'dim' }, 'needs ' + r.at.filter((a) => STATION_NAMES[a]).map((a) => STATION_NAMES[a]).join(' or ')) : null;
           const card = h('div', { class: 'card' + (max > 0 ? '' : ' off'), title: ITEM[r.out] && ITEM[r.out].desc ? ITEM[r.out].desc : '' },
             icon(itemIconKey(r.out), 2),
@@ -201,8 +208,8 @@ export function craftPanel(game, opts = {}) {
       return h('div', { class: 'col' }, h('div', { class: 'row between' }, tabs, search), near, list);
     },
   };
-  let rev = game.player.inv.rev;
-  panel.update = () => { if (game.player.inv.rev !== rev) { rev = game.player.inv.rev; if (panel.renderList) panel.renderList(); } };
+  let rev = cr.sourcesRev();
+  panel.update = () => { const now = cr.sourcesRev(); if (now !== rev) { rev = now; if (panel.renderList) panel.renderList(); } };
   return panel;
 }
 
@@ -222,14 +229,15 @@ export function buildPanel(game) {
       const stations = cr.knownStations();
       const tabs = h('div', { class: 'tabs' }, ...BUILD_CATS.map((c) => h('button', { class: 'tab' + (c.key === cat ? ' sel' : ''), onclick: () => { cat = c.key; game._buildCat = cat; panel.refresh(); } }, icon('ui:cat_' + c.key, 1), c.name)));
       const grid = h('div', { class: 'list scroll', style: { maxHeight: '52vh', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '6px' } });
+      const stock = cr.haveMap();   // the bag plus nearby crates and shelves
       for (const id of buildablesIn(cat)) {
         const d = ITEM[id]; if (!d) continue;
-        const have = game.player.inv.count(id);
+        const have = stock.get(id) || 0;
         const r = handRecipesFor(id).find((x) => cr.unlocked(x)) || handRecipesFor(id)[0];
         const locked = r && !cr.unlocked(r);
         const stationOk = !r || r.at.some((a) => stations.has(a));
         const afford = b.canAfford(id);
-        const costs = r ? Object.entries(r.inputs).map(([iid, n]) => h('span', { class: 'cost' + (game.player.inv.count(iid) >= n ? '' : ' miss') }, icon(itemIconKey(iid), 1), String(n))) : [];
+        const costs = r ? Object.entries(r.inputs).map(([iid, n]) => h('span', { class: 'cost' + ((stock.get(iid) || 0) >= n ? '' : ' miss') }, icon(itemIconKey(iid), 1), String(n))) : [];
         const note = locked ? h('span', { class: 'dim' }, icon('ui:lock', 1), ' research') : !stationOk ? h('span', { class: 'dim' }, 'build a ' + r.at.filter((a) => STATION_NAMES[a]).map((a) => STATION_NAMES[a]).join('/') + ' first') : null;
         const info = placeInfo(id);
         const size = info && info.kind === 'structure' ? `${info.def.w}×${info.def.h}` : '';
@@ -254,7 +262,8 @@ export function buildPanel(game) {
         h('div', { class: 'row' }, button('Pick-up mode', () => { b.toggleRemove(); ui.close('build'); }, { icon: 'ui:deconstruct', key: 'X' }),
           h('span', { class: 'dim' }, 'Z copies what is under the pointer')),
         h('div', { class: 'row' }, h('span', { class: 'dim' }, 'Paint (brush):'), paints));
-      return h('div', { class: 'col' }, tabs, grid, h('div', { class: 'sep' }), tools);
+      const stored = storageNote(cr);
+      return h('div', { class: 'col' }, tabs, stored ? h('div', { class: 'dim' }, `Materials come from your bag and ${stored}.`) : null, grid, h('div', { class: 'sep' }), tools);
     },
   };
   return panel;

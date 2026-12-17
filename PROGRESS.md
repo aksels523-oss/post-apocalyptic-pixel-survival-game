@@ -9,11 +9,11 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 12: fuel buttons; artifact version 1797540568-09d9)
+## Status (checkpoint 13: crafting from nearby storage; artifact version 1797540568-09d9, update pending)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,weather` (Playwright;
-screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
-`no console errors`, `pay checks ... ALL OK`, `fuel checks ... ALL OK` and `weather ... OK`.
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,weather`
+(Playwright; screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
+`no console errors` and `ALL OK` for the pay, fuel and storage checks, `weather ... OK`, and no `START FAIL`.
 
 Published as a private claude.ai artifact: slug `ac2720e5-d67d-42ac-92e0-ad1fd3f22c36`,
 capabilities `{db:{}, user:{}, downloads:true, ui:{claims:"all"}}`. To update it: build, then
@@ -68,6 +68,11 @@ slot adds fuel, and a campfire lights as soon as it has fuel. Shift-click from t
 is used (`factory.slotFor`): before, coal went into a smelter's ore slot and blocked it, and any item went into
 turrets, bloom emitters and the Terraformer. The world hover hint no longer stays over a window opened by
 walking to something. `--steps=fuel` clicks through all of it; `tests/unit/fuel.test.mjs`.
+Done in checkpoint 13 (asked for by the player): crafting and building use what is in crates and shelves within
+6 tiles, the bag first, then the nearest storage (`Crafting.nearStorage/sources/takeFrom`; the craft and build
+menus say how many containers are in use). `tests/unit/crafting.test.mjs`, `--steps=storage`. The build banner
+no longer reads "null". The first-minutes step moves to untouched land (with starter rocks, as a new world
+has) when other steps ran first, then back.
 1. More playtests where bugs are likely: research tiers past mechanization, trader buy/sell edge cases.
 2. Hover hints still show while driving the rover ("Pick up Tall grass"); the hauler idles when there is
    nothing to haul; toasts briefly cover panel titles.

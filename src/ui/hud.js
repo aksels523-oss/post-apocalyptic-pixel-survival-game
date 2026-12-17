@@ -140,7 +140,8 @@ export class Hud {
     const bk = b ? b.key : '';
     if (bk !== this._bk) {
       this._bk = bk;
-      if (b) { this.banner.replaceChildren(...b.parts); this.banner.classList.remove('hidden'); } else this.banner.classList.add('hidden');
+      // (replaceChildren writes a null part as the text "null": drop them)
+      if (b) { this.banner.replaceChildren(...b.parts.filter(Boolean)); this.banner.classList.remove('hidden'); } else this.banner.classList.add('hidden');
     }
     // crafting queue
     const q = g.crafting ? g.crafting.queue : [];
