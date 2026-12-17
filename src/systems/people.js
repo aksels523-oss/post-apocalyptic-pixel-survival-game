@@ -326,7 +326,7 @@ class People {
     this.healed = d.healed || 0; this.claimed = new Map();
     this.trader = { next: d.trader ? d.trader.next : 2, visit: d.trader ? d.trader.visit : null };
     this.radioT = HOUR_SECONDS * 0.5; this.wanderDay = d.wanderDay || 4; this.goalT = 0.5; this.bubbles = new Map(); this.ended = !!(game.flags && game.flags.ending);
-    this.settlers = [];
+    this.settlers = []; this.rebuild = (d.rebuild || []).filter((r) => r && Number.isFinite(r.x) && r.key);
     for (const s of game.world.structs.values()) this._track(s);
     for (const sj of d.settlers || []) {
       const s = new Settler({ ...sj, joined: true });
@@ -345,6 +345,14 @@ class People {
       ev.on('terraformed', () => { this.healed++; if (!this.ended && this.healed >= 1) { this.ended = true; game.flags.ending = true; setTimeout(() => this.showEnding(), 2500); } }),
       ev.on('raidWarning', () => { if (this.radioOn()) this.radioT = 0; this._raidSoon = true; }),
       ev.on('raidEnd', () => { this._raidSoon = false; }),
+      // walls enemies break inside the outpost go on the builders' list
+      ev.on('blockBroken', (x, y, def, src, data) => {
+        const b = this.base();
+        if (!def || !def.built || !src || src === game.player || !(src.team === 'hostile' || src.team === 'raider' || src.team === 'wild') || !b) return;
+        if (Math.abs(x + 0.5 - b.x) > b.r || Math.abs(y + 0.5 - b.y) > b.r || this.rebuild.some((r) => r.x === x && r.y === y)) return;
+        this.rebuild.push({ x, y, id: def.id, key: def.key, data: data || 0 });
+        if (this.rebuild.length > 200) this.rebuild.shift();
+      }),
       // a hunter fetches the catch from where it fell, then rests a while (however the kill came)
       ev.on('mobKilled', (m, src) => { if (src && src.kind === 'settler' && src.job === 'hunt' && m.team === 'wild') { src.catchAt = { x: m.x, y: m.y }; src.huntRest = game.world.t + HOUR_SECONDS * 2; src.prey = null; } }),
       ev.on('machineCrafted', (s, r) => { if (r && r.out === 'iron_plate') game.stats.smelted = (game.stats.smelted || 0) + 1; }),
@@ -365,7 +373,7 @@ class People {
       settlers: this.settlers.filter((s) => !s.removed && s.joined).map((s) => s.toJSON()),
       trader: { next: this.trader.next, visit: v ? { spot: v.spot, until: v.until, stock: v.stock } : null },
       built: [...this.built], seen: [...this.seen], done: [...this.done], notes: this.notes, heard: [...this.heard], log: this.log.slice(-40),
-      healed: this.healed, wanderDay: this.wanderDay,
+      healed: this.healed, wanderDay: this.wanderDay, rebuild: this.rebuild,
     };
   }
   _track(s) { const k = s.def.kind; if (this.kinds[k]) this.kinds[k].add(s); }

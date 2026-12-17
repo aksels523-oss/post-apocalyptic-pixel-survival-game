@@ -21,6 +21,7 @@ export const JOB_LIST = [
   ['hunt', 'Hunter', 'Hunts boar, deer and hares near the outpost and brings back meat, leather and bone.'],
   ['craft', 'Crafter', 'Makes planks, rope, cloth, torches, bandages and research data at your benches from what is in the crates.'],
   ['machines', 'Machinist', 'Keeps machines running: fuels them, loads ore, data and ammo from the crates and empties their outputs.'],
+  ['build', 'Builder', 'Repairs cracked walls and damaged buildings, and rebuilds walls that raiders and ghouls knock down (from the crates).'],
   ['study', 'Scholar', 'Studies at a research terminal: adds to the current research without data disks (three sessions make a unit).'],
   ['haul', 'Hauler', 'Carries loose items around the outpost into your crates.'],
   ['guard', 'Guard', 'Patrols the outpost and fights anything hostile.'],
@@ -30,7 +31,7 @@ export const JOB_NAME = Object.fromEntries(JOB_LIST.map(([k, n]) => [k, n]));
 
 export function defaultJobFor(trait) {
   return { green_thumb: 'farm', forager: 'hunt', strong_back: 'haul', born_cook: 'cook', big_appetite: 'cook', brawler: 'guard', old_soldier: 'guard', night_owl: 'guard',
-    tinkerer: 'machines', hard_worker: 'wood', grumbler: 'mine', homebody: 'craft' }[trait] || 'farm';
+    tinkerer: 'build', hard_worker: 'wood', grumbler: 'mine', homebody: 'craft' }[trait] || 'farm';
 }
 
 // how much of each thing workers keep in the crates before they stop making it
@@ -398,6 +399,48 @@ function machinesDone(sys, st, t) {
 }
 
 // ------------------------------------------------------------------ dispatch
+// ------------------------------------------------------------------ building
+// sys.rebuild: walls enemies broke inside the outpost, { x, y, id (block id), key, data (paint) }
+function buildFind(sys, st, base) {
+  const g = sys.g, w = g.world, m = stockMap(sys);
+  let best = null, bd = 1e9;
+  const consider = (t, x, y, bonus) => { if (sys.isClaimed(x, y)) return; const d = Math.abs(x - st.x) + Math.abs(y - st.y) + bonus; if (d < bd) { bd = d; best = { ...t, tx: x, ty: y }; } };
+  // walls to put back: with the wall itself from the crates, or what it is made of
+  if (sys.rebuild) sys.rebuild = sys.rebuild.filter((r) => !(w.isLoaded(r.x, r.y) && w.block(r.x, r.y)));   // (someone already did)
+  for (const r of sys.rebuild || []) {
+    if (w.block(r.x, r.y) || w.structAt(r.x, r.y)) continue;
+    const rec = HAND_RECIPES.find((x) => x.out === r.key && hasInputs(m, x));
+    if ((m.get(r.key) || 0) < 1 && !rec) continue;
+    consider({ kind: 'rebuild', r, rec: (m.get(r.key) || 0) > 0 ? null : rec, x: r.x + 0.5, y: r.y + 1.4, time: 2.2, skill: 'work', stop: 1.3, label: 'Rebuilding a wall' }, r.x, r.y, -6);
+  }
+  // cracked walls
+  loadedScan(w, base.x, base.y, base.r, (x, y) => { if (w.block(x, y) && w.get('bhp', x, y) > 0) consider({ kind: 'mend', x: x + 0.5, y: y + 1.4, time: 1.6, skill: 'work', stop: 1.3, label: 'Mending a wall' }, x, y, 0); return false; });
+  // damaged buildings
+  for (const s of structsNear(sys, base)) if (s.def.hp && s.hp < s.def.hp - 0.5) consider({ kind: 'mend', s, ...standAt(s), time: 2, skill: 'work', stop: 1.3, label: 'Repairing the ' + s.def.name.toLowerCase() }, s.x, s.y, 0);
+  if (!best) { st.why = 'Nothing broken'; return null; }
+  return claimed(sys, best);
+}
+function buildDone(sys, st, t) {
+  const g = sys.g, w = g.world;
+  if (t.kind === 'mend') {
+    if (t.s) { if (!t.s.removed) { t.s.hp = t.s.def.hp; w.touchStruct(t.s); } }
+    else if (w.block(t.tx, t.ty)) w.set('bhp', t.tx, t.ty, 0);
+    g.sfxAt('place', t.x, t.y, { vol: 0.35 });
+    return;
+  }
+  // rebuild: pay with the wall from the crates, or its materials
+  const r = t.r;
+  if (w.block(r.x, r.y) || w.structAt(r.x, r.y) || w.near(r.x + 0.5, r.y + 0.5, 0.7, (e) => !e.removed && e.kind !== 'drop' && e.r).length) return;
+  if (takeStock(sys, r.key, 1) < 1) {
+    const rec = t.rec; if (!rec || !hasInputs(stockMap(sys), rec)) return;
+    for (const [id, n] of Object.entries(rec.inputs)) takeStock(sys, id, n);
+    if (rec.n > 1) keep(sys, st, r.key, rec.n - 1);
+  }
+  w.setBlock(r.x, r.y, r.id, (r.data || 0) & ~128);   // (shut, if it was a door)
+  sys.rebuild = sys.rebuild.filter((x) => x !== r);
+  g.sfxAt('place', t.x, t.y, { vol: 0.5 });
+}
+
 // ------------------------------------------------------------------ study
 function studyFind(sys, st, base) {
   const R = sys.g.sys.research, labs = structsNear(sys, base).filter((s) => s.def.kind === 'lab');
@@ -408,9 +451,9 @@ function studyFind(sys, st, base) {
 }
 function studyDone(sys, st, t) { const R = sys.g.sys.research; if (R && !t.s.removed) R.study(); }
 
-const FIND = { farm: farmFind, cook: cookFind, wood: woodFind, mine: mineFind, hunt: huntFind, craft: craftFind, machines: machinesFind, study: studyFind };
+const FIND = { farm: farmFind, cook: cookFind, wood: woodFind, mine: mineFind, hunt: huntFind, craft: craftFind, machines: machinesFind, study: studyFind, build: buildFind };
 export function jobFind(sys, st, base) { const f = FIND[st.job]; return f ? f(sys, st, base) : null; }
 const DONE = { till: farmDone, plant: farmDone, water: farmDone, harvest: farmDone, pick: farmDone, fuel: cookDone, cook: cookDone, craft: cookDone,
-  chop: gatherDone, break: gatherDone, dig: gatherDone, sow: gatherDone, unload: machinesDone, refuel: machinesDone, load: machinesDone, study: studyDone };
+  chop: gatherDone, break: gatherDone, dig: gatherDone, sow: gatherDone, unload: machinesDone, refuel: machinesDone, load: machinesDone, study: studyDone, mend: buildDone, rebuild: buildDone };
 // true when it was one of these tasks
 export function jobDone(sys, st, t) { const f = DONE[t.kind]; if (!f) return false; f(sys, st, t); return true; }

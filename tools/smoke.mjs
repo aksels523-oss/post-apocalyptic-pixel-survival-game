@@ -890,6 +890,42 @@ if (steps.includes('npcs')) {
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
   console.log('npcs checks', JSON.stringify(np), np.spawned && np.toast && np.found && np.window && np.joined ? 'ALL OK' : 'NPCS FAIL');
 }
+if (steps.includes('builder')) {
+  // A builder at a walled outpost: a ghoul cracks one wall and breaks another, and a crate gets
+  // damaged; the builder mends the crack, repairs the crate and rebuilds the broken wall with the
+  // wall from the crate. Prints `builder checks ... ALL OK` or `BUILDER FAIL`.
+  const bt = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, P = g.sys.people;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
+    for (const st of P.settlers) st.removed = true;
+    P.settlers = []; P.rebuild = [];
+    const x0 = Math.floor(p.x) - 6, y0 = Math.floor(p.y) - 6;
+    for (let x = x0; x < x0 + 14; x++) for (let y = y0; y < y0 + 12; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); }
+    for (let i = 0; i < 9; i++) w.setBlock(x0 + 2 + i, y0 + 1, 20);   // a wall
+    w.addStructure('outpost_flag', x0 + 6, y0 + 5, 0); w.addStructure('bed', x0 + 9, y0 + 5, 0);
+    const crate = w.addStructure('crate_large', x0 + 2, y0 + 5, 0); crate.inv.add('wall_wood', 2); crate.inv.add('wood', 20);
+    const st = w.entityFactory({ t: 'settler', x: x0 + 7.5, y: y0 + 8.5, joined: true });
+    st.joined = true; st.global = true; st.alwaysActive = true; st.job = 'build';
+    w.addEntity(st); P.settlers.push(st);
+    const ghoul = { team: 'hostile', kind: 'mob' };
+    g.damageBlock(x0 + 4, y0 + 1, 60, ghoul);           // cracked
+    g.damageBlock(x0 + 7, y0 + 1, 999, ghoul);          // broken
+    g.damageStruct(crate, 50, ghoul);                   // dented
+    w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+    g.timeScale = 6;
+    return { x0, y0, crate: crate.id, queued: P.rebuild.length };
+  });
+  await page.waitForTimeout(12000);
+  const b = await ev(([x0, y0, cid]) => {
+    const g = window.__melimos.game, w = g.world, c = w.structs.get(cid); g.timeScale = 1;
+    return { crack: w.get('bhp', x0 + 4, y0 + 1), rebuilt: w.block(x0 + 7, y0 + 1), crateHp: c ? Math.round(c.hp) + '/' + c.def.hp : null, walls: c ? c.inv.count('wall_wood') : -1, doing: g.sys.people.settlers[0].doing };
+  }, [bt.x0, bt.y0, bt.crate]);
+  await shot('45-builder');
+  const res = { queued: bt.queued === 1, mended: b.crack === 0, rebuilt: b.rebuilt === 20 && b.walls <= 2,   /* (the broken wall's own drop may be hauled into the crate first) */ repaired: /^(\d+)\/\1$/.test(b.crateHp || '') };
+  console.log('builder checks', JSON.stringify({ ...res, ...b }), Object.values(res).every(Boolean) ? 'ALL OK' : 'BUILDER FAIL');
+}
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after

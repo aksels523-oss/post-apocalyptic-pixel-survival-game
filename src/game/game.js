@@ -451,8 +451,9 @@ export class Game {
     const cur = w.get('bhp', x, y) + amount;
     this.renderer.shakeTile(x, y);
     if (cur >= def.hp) {
+      const data = w.bdata(x, y);
       w.setBlock(x, y, 0);
-      this.events.emit('blockBroken', x, y, def, source);
+      this.events.emit('blockBroken', x, y, def, source, data);
       if (!source || source === this.player || def.built) this.rollDrops(x + 0.5, y + 0.5, def.drops);
       this.fx.burst(x + 0.5, y + 0.6, def.color || '#8a7a6a', 10);
       this.sfxAt('break', x + 0.5, y + 0.5);
