@@ -12,6 +12,8 @@ import { BIOMES } from '../data/biomes.js';
 import { NOTES, NOTE, RADIO, SETTLER_NAMES, SETTLER_TRAITS, SETTLER_TRAIT, SETTLER_LINES, TRADER_NAME, TRADER_LINES, TIPS, ENDING } from '../data/lore.js';
 import { characterSprite, settlerSpec, TRADER_SPEC } from '../art/characters.js';
 import { findPath, walkCost } from '../world/path.js';
+import { JOB_LIST, JOB_NAME, defaultJobFor, jobFind, jobDone, preyFor, stockMap } from './jobs.js';
+import { shoot } from './creatures.js';
 import { HOUR_SECONDS, CHUNK, CHUNK_SHIFT } from '../config.js';
 import { START_HOUR } from '../world/world.js';
 import { S } from '../art/core.js';
@@ -21,18 +23,15 @@ const pick = (a, r = Math.random) => a[Math.floor(r() * a.length) % a.length];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const roll = (a, r = Math.random) => (a ? a[0] + Math.floor(r() * (a[1] - a[0] + 1)) : 0);
 const HUNGER_PER_SEC = 100 / (HOUR_SECONDS * 30);      // a full belly lasts about a day and a bit
-const JOBS = [['farm', 'Farm', 'Waters, harvests and replants crops; picks berries.'], ['haul', 'Haul', 'Carries loose items into your crates.'],
-  ['guard', 'Guard', 'Patrols the outpost and fights anything hostile.'], ['rest', 'Rest', 'Takes it easy around the outpost.']];
-const JOB_NAME = Object.fromEntries(JOBS.map(([k, n]) => [k, n]));
+const JOBS = JOB_LIST;   // jobs.js: what each job does
+const CATCH = new Set(['raw_meat', 'leather', 'bone', 'feather']);
+// what a hunter's last kill dropped, near them or where it fell
+export const catchLeft = (w, st) => w.near(st.x, st.y, 9, (e) => e.kind === 'drop' && !e.removed && CATCH.has(e.item.id)).length > 0
+  || (st.catchAt && w.near(st.catchAt.x, st.catchAt.y, 4, (e) => e.kind === 'drop' && !e.removed && CATCH.has(e.item.id)).length > 0);
 const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
 const WEATHER_WORDS = { clear: 'clear skies', cloudy: 'grey skies', rain: 'rain', storm: 'a thunderstorm', snow: 'heavy snow', dust: 'a dust storm', fog: 'thick fog' };
 
-function defaultJob(trait) {
-  if (trait === 'green_thumb' || trait === 'forager') return 'farm';
-  if (trait === 'strong_back') return 'haul';
-  if (trait === 'brawler' || trait === 'old_soldier') return 'guard';
-  return 'farm';
-}
+const defaultJob = defaultJobFor;
 function shadow(r, x, y, w = 5) {
   const c = r.ctx; c.fillStyle = 'rgba(20,12,24,0.3)';
   c.beginPath(); c.ellipse(Math.round(x * 16 + r.ox), Math.round(y * 16 + r.oy), w, 2, 0, 0, Math.PI * 2); c.fill();
@@ -163,6 +162,7 @@ export class Settler extends Entity {
     if (!base) { this._wander(game, dt, this.homeX, this.homeY, 4, 1.8); this.doing = 'Waiting for an outpost flag'; return; }
     this.homeX = base.x; this.homeY = base.y;
     if (this._fight(game, dt, this.job === 'guard' ? 11 : 4.5)) return;
+    if (this.job === 'hunt' && !this.carry && !this.task && !w.isNight && this._hunt(game, dt, base, sys)) return;
     // far away (left behind, or the flag moved): walk back, or just turn up if it is far
     const bd = Math.hypot(this.x - base.x, this.y - base.y);
     if (bd > base.r + 40) { this.x = base.x + (Math.random() - 0.5) * 3; this.y = base.y + 1.5; this.path = null; }
@@ -206,7 +206,31 @@ export class Settler extends Entity {
     }
     if (game.player && dist(this, game.player) < 7 && Math.random() < dt * 0.02) this.speak(game, this.mood >= 7 ? 'happy' : this.hunger < 25 ? 'hungry' : 'idle');
     this._wander(game, dt, base.x, base.y + 2, 6, 1.6);
-    this.doing = 'Taking a break';
+    this.doing = this.why && this.job !== 'rest' ? 'Idle: ' + this.why : 'Taking a break';
+  }
+  // Hunters shoot game with a bow from up to 6 tiles: hares and deer outrun anyone on foot.
+  _hunt(game, dt, base, sys) {
+    const p = this.prey;
+    const pl = game.player, asleep = (e) => pl && Math.abs(e.x - pl.x) + Math.abs(e.y - pl.y) > 52;   // frozen far from the player
+    if (p && p.dead) { this.catchAt = { x: p.x, y: p.y }; this.huntRest = game.world.t + HOUR_SECONDS * 1.5; }   // fetch the catch, then rest a while
+    if (p && (p.dead || p.removed || asleep(p) || Math.hypot(p.x - base.x, p.y - base.y) > base.r + 26)) this.prey = null;
+    // the last catch first: leave it to the task (pick it up) while any lies close by
+    if (!this.prey && catchLeft(game.world, this)) return false;
+    if (!this.prey && this.huntRest > game.world.t) { this.why = 'Resting after the hunt'; return false; }
+    if (!this.prey && (this.huntT = (this.huntT || 0) - dt) <= 0) { this.huntT = 2.5; this.prey = preyFor(sys, this, base); }
+    const t = this.prey; if (!t) return false;
+    this.doing = 'Hunting ' + ((t.def && t.def.name) || 'game').toLowerCase();
+    const d = dist(this, t), sees = d < 6.5 && (!game.world.los || game.world.los(this.x, this.y - 0.3, t.x, t.y - 0.3));
+    if (sees) {
+      this.moving = false; this.dir = dirFromVec(t.x - this.x, t.y - this.y, this.dir);
+      if (this.atkCd <= 0) {
+        this.atkCd = 1.1; this.atkT = 0.25; this._struck = true;
+        // team 'player': the bolt may hit any animal (an ally's bolt only hits angry ones), never people
+        shoot(game, this, t.x, t.y - 0.3, { dmg: 13 * this.fx('combat'), team: 'player', owner: this, style: 'bolt', speed: 15, range: 8 });
+        game.sfxAt('bow', this.x, this.y, { vol: 0.45 });
+      }
+    } else walkTo(this, game, t.x, t.y, dt, this.def.speed * 1.15, 1.2);
+    return true;
   }
   onHurt(game, dmg, source) { if (source && source.kind === 'mob' && !this.target) this.target = source; }
   onDeath(game) {
@@ -373,36 +397,27 @@ class People {
     for (const s of list) { if (n <= 0) break; n = s.inv.add(id, n, d); this.g.world.touchStruct(s); }
     return n;
   }
+  // eats the most filling thing in the crates (cooked meals before raw food; raw meat and fish last)
   takeFood(st) {
+    let best = null, bv = 0;
     for (const s of this.storages()) for (let i = 0; i < s.inv.size; i++) {
       const sl = s.inv.slots[i], f = sl && ITEM[sl.id] && ITEM[sl.id].food;
-      if (f && (f.hunger || 0) > 4) { s.inv.removeAt(i, 1); this.g.world.touchStruct(s); return Math.min(70, f.hunger * 2.2); }
+      if (!f || (f.hunger || 0) <= 4) continue;
+      const v = f.hunger + (f.health || 0) * 2;
+      if (v > bv) { bv = v; best = [s, i, f]; }
     }
-    return 0;
+    if (!best) return 0;
+    const [s, i, f] = best; s.inv.removeAt(i, 1); this.g.world.touchStruct(s);
+    return Math.min(70, f.hunger * 2.2);
   }
   claim(x, y) { this.claimed.set(x + ',' + y, this.g.world.t + 40); }
   isClaimed(x, y) { const t = this.claimed.get(x + ',' + y); return t !== undefined && t > this.g.world.t; }
-  release(t) { if (t && t.x !== undefined) this.claimed.delete(Math.floor(t.x) + ',' + Math.floor(t.y)); }
+  release(t) { if (t && t.x !== undefined) this.claimed.delete((t.tx ?? Math.floor(t.x)) + ',' + (t.ty ?? Math.floor(t.y))); }
 
   // ---------------------------------------------------------------- settler jobs
   findTask(st, base) {
     const w = this.g.world;
-    if (st.job === 'farm') {
-      let best = null, bd = 1e9;
-      forObjects(w, base.x, base.y, base.r, (x, y, o, od) => {
-        const d = OBJ_BY_ID[o]; if (!d) return false;
-        let kind = null, bonus = 0;
-        if (d.crop) { if ((od & 7) >= 4) { kind = 'harvest'; bonus = -8; } else if (!(od & 8)) kind = 'water'; }
-        else if (d.harvest && !(od & 128) && ITEM[d.harvest.item]) { kind = 'pick'; bonus = 4; }
-        if (!kind || this.isClaimed(x, y)) return false;
-        const dd = Math.abs(x - st.x) + Math.abs(y - st.y) + bonus;
-        if (dd < bd) { bd = dd; best = { kind, x: x + 0.5, y: y + 0.5, tx: x, ty: y, skill: kind === 'pick' ? 'gather' : 'farm', time: kind === 'water' ? 0.9 : 1.3, stop: 1.1,
-          label: kind === 'water' ? 'Watering crops' : kind === 'harvest' ? 'Harvesting' : 'Picking ' + itemName(d.harvest.item).toLowerCase() }; }
-        return false;
-      });
-      if (best) this.claim(best.tx, best.ty);
-      return best;
-    }
+    st.why = '';
     if (st.job === 'haul') {
       if (!this.storages().length) return null;
       const drops = w.near(base.x, base.y, base.r, (e) => e.kind === 'drop' && !e.removed && !e.bag && !e.noHaul && (e.pickDelay || 0) <= 0 && !this.isClaimed(Math.floor(e.x), Math.floor(e.y)));
@@ -415,7 +430,7 @@ class People {
       const a = Math.random() * Math.PI * 2, R = 3 + Math.random() * Math.min(9, base.r * 0.4);
       return { kind: 'patrol', x: base.x + Math.cos(a) * R, y: base.y + Math.sin(a) * R, time: 2 + Math.random() * 3, stop: 0.8, label: 'On patrol' };
     }
-    return null;
+    return jobFind(this, st, base);   // farm, cook, wood, mine, hunt, craft, machines
   }
   storeTask(st) {
     const list = this.storages(); if (!list.length) return null;
@@ -426,28 +441,7 @@ class People {
   doTask(st, t) {
     const g = this.g, w = g.world;
     this.release(t);
-    if (t.kind === 'water' || t.kind === 'harvest' || t.kind === 'pick') {
-      const o = w.get('obj', t.tx, t.ty), d = OBJ_BY_ID[o], od = w.get('odata', t.tx, t.ty);
-      if (!d) return;
-      if (t.kind === 'water' && d.crop && !(od & 8)) {
-        w.setOdata(t.tx, t.ty, od | 8);
-        if (w.ground(t.tx, t.ty) === G.tilled) w.setGround(t.tx, t.ty, G.tilled_wet);
-        g.sfxAt('water_splash', t.x, t.y, { vol: 0.4 });
-      } else if (t.kind === 'harvest' && d.crop && (od & 7) >= 4) {
-        const left = this.store(d.crop.item, roll(d.crop.n) + (od & 16 ? 1 : 0), null, st);
-        if (left > 0) st.carry = { id: d.crop.item, n: left };
-        const seeds = roll(d.crop.seedBack || [0, 0]);
-        w.setObj(t.tx, t.ty, 0); g.events.emit('cropHarvested', d, t.tx, t.ty);
-        if (seeds > 0) { w.setObj(t.tx, t.ty, o, 0); if (seeds > 1) this.store(d.crop.seed, seeds - 1, null, st); }   // replant
-        g.sfxAt('harvest', t.x, t.y, { vol: 0.5 });
-      } else if (t.kind === 'pick' && d.harvest && !(od & 128)) {
-        const left = this.store(d.harvest.item, roll(d.harvest.n), null, st);
-        if (left > 0) st.carry = { id: d.harvest.item, n: left };
-        w.setOdata(t.tx, t.ty, od | 128);
-        g.sfxAt('harvest', t.x, t.y, { vol: 0.5 });
-      }
-      return;
-    }
+    if (jobDone(this, st, t)) return;
     if (t.kind === 'pickup') {
       const e = t.ent; if (!e || e.removed || st.carry) return;
       st.carry = { ...e.item }; e.removed = true;
@@ -770,7 +764,7 @@ class People {
         } else {
           parts.push(h('div', { class: 'kv' }, h('span', null, 'Doing'), h('span', null, st.doing || 'Taking a break'), h('span', null, 'Food'), h('span', null, st.hunger > 60 ? 'Well fed' : st.hunger > 30 ? 'Peckish' : 'Hungry'),
             h('span', null, 'Mood'), h('span', null, st.mood >= 7 ? 'Happy' : st.mood >= 4 ? 'Fine' : 'Unhappy'), h('span', null, 'Bed'), h('span', null, st.bedId ? 'Has a bed' : 'No bed')));
-          parts.push(h('h3', null, 'Job'), self.jobPicker(st, panel));
+          parts.push(h('h3', null, 'Job'), self.jobPicker(st, panel), h('div', { class: 'desc' }, (JOBS.find((j) => j[0] === st.job) || [])[2] || ''));
           parts.push(h('div', { class: 'row', style: { marginTop: '8px' } }, button('Rename', async () => { const n = await g.ui.prompt('Rename', 'Name', st.name, 20); if (n) { st.name = n.slice(0, 20); panel.title = st.name; panel.refresh(); } }, { cls: 'small' }),
             button('Ask them to leave', () => { self.dismiss(st); g.ui.close('settler'); }, { cls: 'small' })));
         }
@@ -788,6 +782,34 @@ class People {
     }
     return row;
   }
+  // a job menu (the colony list); picking one sets it at once
+  jobSelect(st, panel) {
+    const sel = h('select', { class: 'text', style: { width: 'auto', padding: '2px 6px' }, title: 'Job' }, ...JOBS.map(([k, n, desc]) => h('option', { value: k, title: desc }, n)));
+    sel.value = st.job;
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    sel.addEventListener('change', () => { st.job = sel.value; if (st.task) this.release(st.task); st.task = null; st.why = ''; this.g.sfx('ui_click'); panel.refresh(); });
+    return sel;
+  }
+  // who does what, what the crates hold, and what a job is missing
+  workSummary(people) {
+    const g = this.g, m = stockMap(this), n = (id) => m.get(id) || 0, count = {};
+    for (const st of people) count[st.job] = (count[st.job] || 0) + 1;
+    let meals = 0, raw = 0, seeds = 0;
+    for (const [id, k] of m) { const d = ITEM[id]; if (!d) continue; if (d.food && (d.food.hunger || 0) >= 20) meals += k; else if (d.food && (d.food.hunger || 0) > 4) raw += k; if (/^seed_/.test(id)) seeds += k; }
+    const near = this.base() ? g.world.structsIn(Math.floor(this.base().x - 24), Math.floor(this.base().y - 24), Math.floor(this.base().x + 24), Math.floor(this.base().y + 24)) : [];
+    const has = (station) => near.some((s) => s.def.station === station);
+    const hints = [];
+    if (!this.storages().length) hints.push('Build a crate inside the outpost: everyone works from the crates.');
+    if (count.farm && !seeds) hints.push('Farmers need seeds in a crate.');
+    if (count.cook && !has('fire') && !has('kitchen')) hints.push('Cooks need a campfire or kitchen stove at the outpost.');
+    if (count.craft && !has('workbench') && !has('loom')) hints.push('Crafters work faster with a workbench or loom at the outpost.');
+    if (people.length > 1 && !count.farm && !count.hunt && meals + raw < people.length * 4) hints.push('Food is low: give someone the Farmer or Hunter job.');
+    const jobs = JOBS.filter(([k]) => count[k]).map(([k, nm]) => `${nm} ${count[k]}`).join(' · ');
+    return h('div', { class: 'col', style: { gap: '2px' } },
+      h('div', null, h('span', { class: 'dim' }, 'Jobs: '), jobs || 'none'),
+      h('div', null, h('span', { class: 'dim' }, 'In the crates: '), `${meals} meals, ${raw} raw food, ${seeds} seeds, ${n('wood')} wood, ${n('stone')} stone`),
+      ...hints.map((t) => h('div', { class: 'bad' }, t)));
+  }
   colonyPanel() {
     const g = this.g, self = this;
     const panel = {
@@ -798,18 +820,19 @@ class People {
         for (const st of people) {
           const card = h('div', { class: 'card' }, self.portrait(st.spec, 1.5),
             h('div', { class: 'col grow', style: { gap: '2px' } },
-              h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('b', null, st.name), h('span', { class: 'dim' }, st.traitDef.name), h('span', { class: 'grow' }), h('span', { class: 'dim' }, st.doing || '')),
-              self.jobPicker(st, panel)));
+              h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('b', null, st.name), h('span', { class: 'dim' }, st.traitDef.name), h('span', { class: 'grow' }), self.jobSelect(st, panel)),
+              h('div', { class: 'dim' }, st.doing || 'Taking a break')));
           card.addEventListener('click', () => g.ui.open(self.settlerPanel(st)));
           list.append(card);
         }
         const pets = g.sys.creatures ? g.sys.creatures.pets.filter((p) => !p.removed) : [];
+        const summary = people.length ? self.workSummary(people) : null;
         return h('div', { class: 'col' },
           h('div', { class: 'kv' }, h('span', null, 'Outpost'), h('span', null, b ? 'Flag placed' : 'No flag yet: craft an outpost flag (C) and place it'),
             h('span', null, 'Settlers'), h('span', null, String(people.length)), h('span', null, 'Beds for settlers'), h('span', null, `${self.bedCapacity()} (${Math.max(0, self.bedCapacity() - people.length)} free)`),
             h('span', null, 'Pets'), h('span', null, pets.length ? pets.map((p) => p.name).join(', ') : 'none yet'),
             h('span', null, 'Trader'), h('span', null, self.trader.visit ? `${TRADER_NAME} is here today` : `${TRADER_NAME} in about ${Math.max(1, self.trader.next - g.world.day)} day(s)`)),
-          h('div', { class: 'sep' }),
+          summary, h('div', { class: 'sep' }),
           people.length ? list : h('p', { class: 'dim' }, 'No settlers yet. Look for survivor camps (tents and a campfire), or wait for travellers. Each settler needs a bed inside your outpost flag\'s area. Settlers eat food from your crates.'));
       },
     };

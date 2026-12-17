@@ -648,7 +648,7 @@ if (steps.includes('doors')) {
       const bed = w.addStructure('bed', rx + 1, ry + 1, 0);
       w.addStructure('outpost_flag', x0 + 2, y0 + 10, 0);
       const st = w.entityFactory({ t: 'settler', x: x0 + 12.5, y: y0 + 11.5, joined: true });
-      st.joined = true; st.global = true; st.alwaysActive = true; st.job = 'rest';
+      st.joined = true; st.global = true; st.alwaysActive = true; st.job = 'rest'; st.bedId = bed.id;   // the bed in the room (others may be left from earlier steps)
       w.addEntity(st); P.settlers.push(st);
       p.x = x0 + 2.5; p.y = y0 + 12.5; g.camera.follow(p.x, p.y, 0, true);
       w.t = (21.7 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;   // bedtime
@@ -761,6 +761,91 @@ if (steps.includes('lights')) {
   await ev(() => window.__melimos.game.build.cancel());
   lt.torchBack = !(await ev(([x, y]) => !!window.__melimos.game.world.structAt(x, y), [at[0] + 2, at[1]])) && (await count('torch')) === 5;
   console.log('lights checks', JSON.stringify(lt), Object.values(lt).every(Boolean) ? 'ALL OK' : 'LIGHTS FAIL');
+}
+if (steps.includes('jobs')) {
+  // A settlement of eight with one of each working job, run for two game days at 30x: farmers till,
+  // sow (seeds from the crates) and water; the cook makes meals and feeds the fire; the woodcutter,
+  // miner and hunter bring wood, stone and meat; the crafter makes planks; the machinist fuels and
+  // loads a smelter and empties it. Prints `jobs checks ... ALL OK` or `JOBS FAIL`.
+  const setup = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, P = g.sys.people;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob' && e.team !== 'wild') e.removed = true;
+    for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
+    for (const st of P.settlers) st.removed = true;
+    P.settlers = [];
+    const ok = (x0, y0) => { let bad = 0; for (let x = x0; x < x0 + 22; x++) for (let y = y0; y < y0 + 14; y++) if (w.isWater(x, y) || w.block(x, y) || w.structAt(x, y)) bad++; return bad === 0; };
+    for (let r = 0; r < 60; r += 4) for (let a = 0; a < 8; a++) {
+      const x0 = Math.floor(p.x) + Math.round(Math.cos(a * Math.PI / 4) * r) - 11, y0 = Math.floor(p.y) - 7 + Math.round(Math.sin(a * Math.PI / 4) * r);
+      if (!ok(x0, y0)) continue;
+      for (let x = x0; x < x0 + 22; x++) for (let y = y0; y < y0 + 8; y++) { w.setObj(x, y, 0); w.setFloor(x, y, 0); }
+      const at = (k, dx, dy) => w.addStructure(k, x0 + dx, y0 + dy, 0);
+      at('outpost_flag', 10, 3);
+      for (let i = 0; i < 8; i++) at('bed', 1 + i * 2, 0);
+      const c1 = at('crate_large', 4, 4), c2 = at('crate_large', 7, 4);
+      for (const [id, n] of [['seed_potato', 10], ['seed_carrot', 20], ['wood', 60], ['coal', 20], ['potato', 10], ['raw_meat', 4], ['iron_ore', 30], ['bread', 10], ['fiber', 30]]) (c1.inv.canAdd(id, n) ? c1 : c2).inv.add(id, n);
+      at('campfire', 13, 4); at('workbench', 15, 5);
+      const sm = at('smelter', 18, 2);
+      const jobs = ['farm', 'farm', 'cook', 'wood', 'mine', 'craft', 'machines', 'hunt'];
+      for (let i = 0; i < jobs.length; i++) {
+        const st = w.entityFactory({ t: 'settler', x: x0 + 3 + i * 2 + 0.5, y: y0 + 6.5, joined: true });
+        st.joined = true; st.global = true; st.alwaysActive = true; st.job = jobs[i]; st.hunger = 90;
+        w.addEntity(st); P.settlers.push(st);
+      }
+      // some game for the hunter
+      for (let i = 0; i < 3; i++) { const e = w.entityFactory({ t: i ? 'hare' : 'boar', x: x0 + 26 + i * 2, y: y0 + 10 }); e.persistent = false; w.addEntity(e); }
+      p.x = x0 + 10.5; p.y = y0 + 9.5; g.camera.follow(p.x, p.y, 0, true);
+      w.t = (6.5 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840 + 840;   // tomorrow, 06:30
+      const count = () => { const m = new Map(); for (const s of P.storages()) for (const sl of s.inv.slots) if (sl) m.set(sl.id, (m.get(sl.id) || 0) + sl.n); return Object.fromEntries(m); };
+      window.__jobsCount = count; window.__jobsEv = { kills: 0, harvests: 0 };
+      g.events.on('mobKilled', (m, src) => { if (src && src.kind === 'settler') window.__jobsEv.kills++; });
+      g.events.on('cropHarvested', () => { window.__jobsEv.harvests++; });
+      return { x0, y0, sm: sm.id, before: count() };
+    }
+    return null;
+  });
+  if (!setup) console.log('jobs checks JOBS FAIL: no clear spot');
+  else {
+    await ev(() => { window.__melimos.game.timeScale = 30; });
+    const samples = [];
+    for (let i = 0; i < 16; i++) {
+      await page.waitForTimeout(5000);
+      samples.push(await ev(() => window.__melimos.game.sys.people.settlers.map((s) => s.job + ':' + (s.doing || '').slice(0, 40)).join(' | ')));
+      if (i === 3) await shot('41-jobs-day1');
+    }
+    await ev(() => { window.__melimos.game.timeScale = 1; });
+    const r = await ev(([x0, y0, smId]) => {
+      const g = window.__melimos.game, w = g.world, P = g.sys.people;
+      let tilled = 0, crops = 0, wet = 0;
+      for (let y = y0 - 30; y < y0 + 40; y++) for (let x = x0 - 30; x < x0 + 50; x++) { const gr = w.ground(x, y); if (gr === 18 || gr === 19 || /tilled/.test(String(gr))) {} }
+      const G = window.__melimos.game.world;
+      return { now: window.__jobsCount(), hunger: P.settlers.map((s) => Math.round(s.hunger)), sm: (() => { const s = w.structs.get(smId); return { fuel: s.fuel.slots.filter(Boolean).map((x) => x.id + x.n), ins: s.ins.slots.filter(Boolean).map((x) => x.id + x.n), outs: s.outs.slots.filter(Boolean).map((x) => x.id + x.n) }; })(), day: w.day, hour: +w.hour.toFixed(1) };
+    }, [setup.x0, setup.y0, setup.sm]);
+    const field = await ev(([x0, y0]) => {
+      const w = window.__melimos.game.world; let tilled = 0, crops = 0, ripe = 0;
+      for (let y = y0 - 30; y < y0 + 40; y++) for (let x = x0 - 30; x < x0 + 50; x++) {
+        const k = w.ground(x, y); const name = (window.__groundKey || (window.__groundKey = {}))[k];
+        const o = w.obj(x, y); if (o >= 40 && o <= 46) { crops++; if ((w.get('odata', x, y) & 7) >= 4) ripe++; }
+      }
+      return { crops, ripe };
+    }, [setup.x0, setup.y0]);
+    await shot('42-jobs-day3');
+    await page.keyboard.press('KeyK'); await page.waitForTimeout(500);
+    await shot('43-jobs-colony');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    const b = setup.before, n = r.now, d = (id) => (n[id] || 0) - (b[id] || 0), ev2 = await ev(() => window.__jobsEv);
+    const res = {
+      farmed: field.crops >= 8, seedsUsed: d('seed_potato') + d('seed_carrot') < -6,
+      cooked: (n.baked_potato || 0) + (n.cooked_meat || 0) + (n.jerky || 0) + (n.roast_corn || 0) > 0,
+      wood: d('wood') > 0 || (n.plank || 0) > 0, stone: (n.stone || 0) > 0, planks: (n.plank || 0) > 0,
+      smelted: (n.iron_plate || 0) > 0, hunted: ev2.kills > 0 && ((n.leather || 0) > 0 || (n.cooked_meat || 0) + (n.jerky || 0) > 2 || d('raw_meat') > 0), harvested: ev2.harvests > 0,
+      fed: r.hunger.every((h) => h > 25),
+    };
+    console.log('jobs field', JSON.stringify(field), 'smelter', JSON.stringify(r.sm), 'hunger', JSON.stringify(r.hunger), 'at day', r.day, r.hour);
+    console.log('jobs stock', JSON.stringify(n), 'events', JSON.stringify(ev2));
+    console.log('jobs doing', samples[samples.length - 1]);
+    console.log('jobs checks', JSON.stringify(res), Object.values(res).every(Boolean) ? 'ALL OK' : 'JOBS FAIL');
+  }
 }
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the

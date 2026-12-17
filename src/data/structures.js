@@ -70,7 +70,7 @@ export const STRUCTURES = [
   // ---------------- farming ----------------
   S('planter_box', 'Planter box', 'farming', { kind: 'planter', hp: 60, art: { top: 4 }, paint: true, desc: 'Raised bed: plant seeds even on floors. Needs watering.' }),
   S('sprinkler', 'Sprinkler', 'farming', { kind: 'sprinkler', solid: false, hp: 60, art: { top: 6, frames: 4 }, power: 4, range: 2, desc: 'Waters soil within 2 tiles every morning. Needs power.' }),
-  S('scarecrow', 'Scarecrow', 'farming', { kind: 'scarecrow', hp: 60, art: { top: 20 }, paint: true, range: 7, desc: 'Keeps crows off crops within 7 tiles.' }),
+  S('scarecrow', 'Scarecrow', 'farming', { kind: 'scarecrow', hp: 60, art: { top: 20 }, paint: true, range: 7, desc: 'Keeps crows off crops within 7 tiles, and marks a field: farmers till and sow the 7x7 around it.' }),
   S('compost_bin', 'Compost bin', 'farming', { kind: 'machine', group: 'compost', hp: 80, art: { top: 8, frames: 2 }, slots: { in: 2, out: 1 }, speed: 1, desc: 'Turns plant scraps into fertilizer.' }),
   S('rain_collector', 'Rain collector', 'farming', { kind: 'collector', hp: 60, art: { top: 12, frames: 2 }, slots: { out: 1 }, rate: 1 / 60, desc: 'Collects clean water, faster in rain.' }),
   S('water_pump', 'Water pump', 'farming', { kind: 'pump', rotates: true, hp: 120, art: { top: 12, frames: 4 }, power: 15, noise: 2, slots: { out: 1 }, rate: 1, needsWater: true, desc: 'Place next to water. Pumps dirty water. Needs power.' }),

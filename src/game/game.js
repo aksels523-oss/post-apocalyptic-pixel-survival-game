@@ -38,7 +38,7 @@ const SYSTEM_FACTORIES = [];
 // Systems register a factory at import time: () => system object.
 export function registerSystem(factory, order = 50) { SYSTEM_FACTORIES.push({ factory, order }); SYSTEM_FACTORIES.sort((a, b) => a.order - b.order); }
 
-const ACTIVE_R = 56;           // entities further than this (tiles) from the player are frozen
+export const ACTIVE_R = 56;    // entities further than this (tiles, x + y) from the player are frozen
 const UNLOAD_R = 4;            // pristine chunks beyond this chunk distance are dropped
 const AUTOSAVE_S = 20;
 
