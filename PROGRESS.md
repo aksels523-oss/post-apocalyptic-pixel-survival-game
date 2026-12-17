@@ -9,9 +9,10 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 8: first playable published)
+## Status (checkpoint 9: item payments fixed, artifact version 1797533199-2325)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people` (Playwright; screenshots in `out/smoke`).
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay` (Playwright; screenshots
+in `out/smoke`). Every step should end with `no console errors`, and `pay checks ... ALL OK`.
 
 Published as a private claude.ai artifact: slug `ac2720e5-d67d-42ac-92e0-ad1fd3f22c36`,
 capabilities `{db:{}, user:{}, downloads:true, ui:{claims:"all"}}`. To update it: build, then
@@ -38,6 +39,11 @@ Outside claude.ai the same file saves to IndexedDB (or localStorage).
 ## Next steps (in order)
 Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
 kill count, wolf cap, crafting while a menu is open, starter rocks, ore look, real notes pages.
+Done in checkpoint 9: `Inventory.remove()` returns the count taken, and eight callers read it backwards
+(turrets, guns, crossbow, arc lance, rover, blueprints, selling, bloom emitter, Terraformer). They now
+pay through `inv.take(id, n)`; `tests/unit/inventory.test.mjs` forbids comparing `remove()` with a number.
+Also: turret line of sight and leading, raider pathing past the 24-tile window (partial paths head
+for its edge), raids use the oldest flag, hand ore mining, drills mine their tiles in turn.
 1. More playtests where bugs are likely: research tiers past mechanization, settlers over several days,
    trader buy/sell edge cases, terraformer end-to-end with real resources, rover over long distances.
 2. UI polish: check every panel at small laptop sizes (1280x720, 1366x768), dim mode.
