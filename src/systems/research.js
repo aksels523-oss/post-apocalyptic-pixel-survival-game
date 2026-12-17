@@ -127,7 +127,7 @@ class Research {
     const n = this.cur ? RESEARCH_BY[this.cur] : null;
     const box = h('div', { class: 'col', style: { gap: '4px' } });
     const fill = h('div', { style: { width: '0%' } });
-    const line = h('div', { class: 'dim', style: { fontSize: '13px' } });
+    const line = h('div', { class: 'dim' });
     const upd = () => {
       const m = this.cur ? RESEARCH_BY[this.cur] : null;
       fill.style.width = (m ? Math.round(this.progressOf(m.key) * 100) : 0) + '%';
@@ -144,16 +144,16 @@ class Research {
   card(n, panel) {
     const done = this.isDone(n.key), avail = this.available(n), sel = this.cur === n.key;
     const ic = ICON[n.key] && S.has('i:' + ICON[n.key]) ? 'i:' + ICON[n.key] : 'ui:research';
-    const disks = h('span', null, ...n.disks.map((d) => h('span', { class: 'cost', title: itemName(d) }, icon('i:' + d, 1))), h('span', { class: 'dim', style: { fontSize: '13px' } }, `× ${n.units} · ${n.time}s each`));
+    const disks = h('span', null, ...n.disks.map((d) => h('span', { class: 'cost', title: itemName(d) }, icon('i:' + d, 1))), h('span', { class: 'dim' }, `× ${n.units} · ${n.time}s each`));
     const what = (UNLOCKS[n.key] || []).slice(0, 6).map(itemName).join(', ');
     const status = done ? h('span', { class: 'good' }, 'Done') : avail ? h('span', null, this.units(n.key) ? `${this.units(n.key)}/${n.units}` : '') :
-      h('span', { class: 'dim', style: { fontSize: '13px' } }, 'Needs ' + n.req.filter((k) => !this.isDone(k)).map((k) => RESEARCH_BY[k].name).join(', '));
+      h('span', { class: 'dim' }, 'Needs ' + n.req.filter((k) => !this.isDone(k)).map((k) => RESEARCH_BY[k].name).join(', '));
     const c = h('div', { class: 'card' + (sel ? ' sel' : '') + (!avail && !done ? ' off' : ''), title: n.desc },
       icon(ic, 2),
       h('div', { class: 'col grow', style: { gap: '1px' } },
         h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('b', null, n.name), h('span', { class: 'grow' }), status),
         h('div', { class: 'desc' }, n.desc),
-        what ? h('div', { class: 'dim', style: { fontSize: '12px' } }, 'Unlocks: ' + what) : null,
+        what ? h('div', { class: 'dim' }, 'Unlocks: ' + what) : null,
         done ? null : disks));
     if (avail) c.addEventListener('click', () => { if (this.choose(n.key)) { this.g.sfx('ui_click'); panel.refresh(); } });
     return c;
@@ -184,7 +184,7 @@ class Research {
             button('Study one', () => { if (self.useBlueprint()) panel.refresh(); }, { cls: 'small' })) : null,
           h('div', { class: 'sep' }), tabs,
           h('div', { class: 'scroll', style: { maxHeight: '52vh' } }, list),
-          h('p', { class: 'dim', style: { fontSize: '13px', margin: '6px 0 0' } }, 'Craft Salvage data at a workbench (copper plate + gear) and put it in a research terminal. Several terminals work together. Belts and arms can feed them.'));
+          h('p', { class: 'dim', style: { margin: '6px 0 0' } }, 'Craft Salvage data at a workbench (copper plate + gear) and put it in a research terminal. Several terminals work together. Belts and arms can feed them.'));
       },
       update() { if (cur && cur.upd) cur.upd(); },
     };
@@ -192,7 +192,7 @@ class Research {
   }
   labPanel(s) {
     const g = this.g, ui = g.ui, p = g.player, self = this;
-    const status = h('div', { class: 'dim', style: { fontSize: '14px' } });
+    const status = h('div', { class: 'dim' });
     const fill = h('div', { style: { width: '0%' } });
     const upd = () => {
       const st = s.st, un = st.unit ? RESEARCH_BY[st.unit] : null, n = self.cur ? RESEARCH_BY[self.cur] : null;

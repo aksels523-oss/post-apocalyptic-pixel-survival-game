@@ -225,7 +225,7 @@ async function boot() {
       build: () => h('div', { class: 'col' },
         ...INTRO.map((l) => h('p', { style: { margin: '0 0 6px' } }, l)),
         h('div', { class: 'sep' }),
-        h('p', { class: 'dim', style: { fontSize: '13px', margin: 0 } }, 'Click anywhere to walk there. Click trees, rocks and things to gather them (it keeps going until done). WASD also walks. E uses the closest thing, Space attacks, F eats. B builds, C crafts, Tab opens your bag. Press ` to hide the game behind a notes page, N for sound, L for low brightness.'),
+        h('p', { class: 'dim', style: { margin: 0 } }, 'Click anywhere to walk there. Click trees, rocks and things to gather them (it keeps going until done). WASD also walks. E uses the closest thing, Space attacks, F eats. B builds, C crafts, Tab opens your bag. Press ` to hide the game behind a notes page, N for sound, L for low brightness.'),
         h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: () => ui.close('intro') }, 'Start'))),
     };
   }

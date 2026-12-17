@@ -490,7 +490,7 @@ class Factory {
   }
   panel(s) {
     const g = this.g, ui = g.ui, p = g.player, d = s.def, self = this;
-    const status = h('div', { class: 'dim', style: { fontSize: '14px' } });
+    const status = h('div', { class: 'dim' });
     const bar = h('div', { class: 'bar', style: { height: '6px', background: '#140e17', boxShadow: '0 0 0 2px #241a22' } }, h('div', { class: 'fill', style: { height: '100%', width: '0%', background: '#f0b45a' } }));
     const upd = () => {
       const st = s.st; let txt = '';

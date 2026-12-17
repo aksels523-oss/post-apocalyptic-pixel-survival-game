@@ -1,5 +1,5 @@
 // Smoke test: open dist/index.html, create a world, play a little, take screenshots, report errors.
-//   node tools/smoke.mjs [--steps=walk,menus,build] [--out=out/smoke]
+//   node tools/smoke.mjs [--steps=walk,menus,build] [--out=out/smoke] [--dpr=1] [--w=1280] [--h=800]
 import { chromium } from './pw.mjs';
 import { mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -12,7 +12,7 @@ mkdirSync(out, { recursive: true });
 const steps = arg('steps', 'walk,menus').split(',');
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: +arg('w', 1280), height: +arg('h', 800) }, deviceScaleFactor: +arg('dpr', 1) });
 const errors = [];
 page.on('pageerror', (e) => errors.push('pageerror: ' + (e.stack || e.message)));
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });

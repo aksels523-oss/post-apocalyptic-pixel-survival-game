@@ -28,7 +28,7 @@ export function pausePanel(app) {
       button('Notes page', () => { app.ui.close('pause'); app.panic(); }, { icon: 'ui:notes', key: '`' }),
       h('div', { class: 'sep' }),
       button('Save & quit to title', () => app.quitToTitle(), { icon: 'ui:home' }),
-      h('p', { class: 'dim', style: { fontSize: '12px' } }, `Saving to: ${app.storageLabel()}`)),
+      h('p', { class: 'dim' }, `Saving to: ${app.storageLabel()}`)),
   };
 }
 
@@ -44,7 +44,7 @@ export function settingsPanel(app) {
   const toggle = (key, label, note = '') => {
     const b = h('input', { type: 'checkbox' }); b.checked = !!st[key];
     b.addEventListener('change', () => { st[key] = b.checked; app.applySettings(); app.saveSettings(); });
-    return h('label', { class: 'row', style: { color: 'var(--text)', fontSize: '15px', cursor: 'pointer' } }, b, label, note ? h('span', { class: 'dim', style: { fontSize: '12px' } }, note) : null);
+    return h('label', { class: 'row', style: { color: 'var(--text)', cursor: 'pointer' } }, b, label, note ? h('span', { class: 'dim' }, note) : null);
   };
   return {
     id: 'settings', title: 'Settings', icon: 'ui:settings',
@@ -57,7 +57,7 @@ export function settingsPanel(app) {
         toggle('autoPause', 'Pause when the tab loses focus'),
         toggle('dim', 'Low brightness', '(L)'),
         slider('dimLevel', 'Brightness when low'),
-        h('p', { class: 'dim', style: { fontSize: '13px' } }, 'The ` key (below Esc) instantly shows a plain notes page. Press it again to come back.'),
+        h('p', { class: 'dim' }, 'The ` key (below Esc) instantly shows a plain notes page. Press it again to come back.'),
         h('h3', null, 'Display'),
         toggle('reduceMotion', 'Reduce motion (no screen shake)'),
         toggle('hints', 'Show hints near the pointer'),
@@ -66,7 +66,7 @@ export function settingsPanel(app) {
       if (g && g.world) {
         const sel = h('select', { class: 'text' }, ...DIFFICULTY_ORDER.map((k) => { const o = h('option', { value: k }, DIFFICULTIES[k].name); if (g.difficulty.key === k) o.selected = true; return o; }));
         sel.addEventListener('change', () => { g.setDifficulty(sel.value); app.ui.toast(`Difficulty: ${DIFFICULTIES[sel.value].name}`); });
-        parts.push(h('h3', null, 'This world'), h('div', { class: 'row between' }, h('span', null, 'Difficulty'), sel), h('p', { class: 'dim', style: { fontSize: '13px' } }, DIFFICULTIES[g.difficulty.key].desc));
+        parts.push(h('h3', null, 'This world'), h('div', { class: 'row between' }, h('span', null, 'Difficulty'), sel), h('p', { class: 'dim' }, DIFFICULTIES[g.difficulty.key].desc));
       }
       return h('div', { class: 'col', style: { minWidth: '360px' } }, ...parts);
     },
@@ -87,7 +87,7 @@ export function helpPanel(app) {
     id: 'help', title: 'Controls & tips', icon: 'ui:info', wide: true,
     build: () => h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '20px' } },
       h('div', { class: 'kv', style: { flex: 1, minWidth: '300px' } }, ...CONTROLS.flatMap(([k, v]) => [h('kbd', { style: { marginLeft: 0 } }, k), h('span', null, v)])),
-      h('div', { class: 'col', style: { flex: 1, minWidth: '260px' } }, h('h3', null, 'Tips'), h('div', { class: 'list scroll', style: { maxHeight: '55vh' } }, ...TIPS.slice(0, 24).map((t) => h('p', { style: { margin: '2px 0', fontSize: '14px' } }, '· ' + t))))),
+      h('div', { class: 'col', style: { flex: 1, minWidth: '260px' } }, h('h3', null, 'Tips'), h('div', { class: 'list scroll', style: { maxHeight: '55vh' } }, ...TIPS.slice(0, 24).map((t) => h('p', { style: { margin: '2px 0' } }, '· ' + t))))),
   };
 }
 
@@ -104,8 +104,9 @@ export function aboutPanel() {
     build: () => h('div', { class: 'col', style: { maxWidth: '520px' } },
       h('p', null, 'Melimos is a cozy top-down survival and building game set centuries after the old world fell asleep. Everything you see and hear is generated in code: no image or sound files.'),
       h('p', { class: 'dim' }, 'Made with plain JavaScript and the Canvas 2D API. Ground tiles use a dual-grid autotiler; belts and machines run on a fixed 20 Hz tick; worlds save in compressed chunks.'),
+      h('p', { class: 'dim' }, 'Fonts: Galmuri by Lee Minseo and Pixelify Sans by the Pixelify Sans Project Authors, both under the SIL Open Font License 1.1.'),
       h('h3', null, 'Techniques that helped'),
-      ...links.map(([t, u]) => h('div', { class: 'dim', style: { fontSize: '13px' } }, t + ': ', h('span', { style: { userSelect: 'text' } }, u)))),
+      ...links.map(([t, u]) => h('div', { class: 'dim' }, t + ': ', h('span', { style: { userSelect: 'text' } }, u)))),
   };
 }
 

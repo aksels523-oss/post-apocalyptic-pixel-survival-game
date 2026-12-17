@@ -762,10 +762,10 @@ class People {
         const parts = [head];
         if (!st.joined) {
           parts.push(h('p', { class: 'desc' }, '“' + (st.say || pick(SETTLER_LINES.greet)) + '”'));
-          const msg = h('div', { class: 'dim', style: { fontSize: '13px' } });
+          const msg = h('div', { class: 'dim' });
           parts.push(h('div', { class: 'row' }, button('Invite to your outpost', () => { const why = self.invite(st); if (why) { msg.textContent = why; g.sfx('ui_error'); } else g.ui.close('settler'); }, { cls: 'primary' })), msg);
           const b = self.base();
-          parts.push(h('div', { class: 'dim', style: { fontSize: '13px' } }, b ? `Free beds at your outpost: ${Math.max(0, self.bedCapacity() - self.settlers.length)}` : 'You have no outpost flag yet.'));
+          parts.push(h('div', { class: 'dim' }, b ? `Free beds at your outpost: ${Math.max(0, self.bedCapacity() - self.settlers.length)}` : 'You have no outpost flag yet.'));
         } else {
           parts.push(h('div', { class: 'kv' }, h('span', null, 'Doing'), h('span', null, st.doing || 'Taking a break'), h('span', null, 'Food'), h('span', null, st.hunger > 60 ? 'Well fed' : st.hunger > 30 ? 'Peckish' : 'Hungry'),
             h('span', null, 'Mood'), h('span', null, st.mood >= 7 ? 'Happy' : st.mood >= 4 ? 'Fine' : 'Unhappy'), h('span', null, 'Bed'), h('span', null, st.bedId ? 'Has a bed' : 'No bed')));
@@ -797,7 +797,7 @@ class People {
         for (const st of people) {
           const card = h('div', { class: 'card' }, self.portrait(st.spec, 1.5),
             h('div', { class: 'col grow', style: { gap: '2px' } },
-              h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('b', null, st.name), h('span', { class: 'dim' }, st.traitDef.name), h('span', { class: 'grow' }), h('span', { class: 'dim', style: { fontSize: '13px' } }, st.doing || '')),
+              h('div', { class: 'row', style: { gap: '6px', alignItems: 'center' } }, h('b', null, st.name), h('span', { class: 'dim' }, st.traitDef.name), h('span', { class: 'grow' }), h('span', { class: 'dim' }, st.doing || '')),
               self.jobPicker(st, panel)));
           card.addEventListener('click', () => g.ui.open(self.settlerPanel(st)));
           list.append(card);
@@ -826,7 +826,7 @@ class People {
         for (const e of v.stock) {
           if (e.n <= 0) continue;
           const afford = scrip >= e.price;
-          buy.append(h('div', { class: 'card' + (afford ? '' : ' off'), title: ITEM[e.id].desc || '' }, icon('i:' + e.id, 2), h('div', { class: 'grow' }, h('div', null, itemName(e.id)), h('div', { class: 'dim', style: { fontSize: '12px' } }, `${e.n} left`)),
+          buy.append(h('div', { class: 'card' + (afford ? '' : ' off'), title: ITEM[e.id].desc || '' }, icon('i:' + e.id, 2), h('div', { class: 'grow' }, h('div', null, itemName(e.id)), h('div', { class: 'dim' }, `${e.n} left`)),
             h('span', { class: 'cost' }, icon('i:scrip', 1), String(e.price)),
             button('Buy', () => { if (self.buy(e, 1)) panel.refresh(); }, { cls: 'small', disabled: !afford }),
             e.n > 1 ? button('×5', () => { if (self.buy(e, Math.min(5, e.n, Math.floor(p.inv.count('scrip') / e.price)) || 1)) panel.refresh(); }, { cls: 'small', disabled: !afford }) : null));
@@ -834,13 +834,13 @@ class People {
         const mine = [...p.inv.totals()].filter(([id]) => self.sellPrice(id) > 0).sort((a, b) => itemName(a[0]).localeCompare(itemName(b[0])));
         for (const [id, n] of mine) {
           const pr = self.sellPrice(id);
-          sell.append(h('div', { class: 'card' }, icon('i:' + id, 2), h('div', { class: 'grow' }, h('div', null, itemName(id)), h('div', { class: 'dim', style: { fontSize: '12px' } }, `you have ${n}`)),
+          sell.append(h('div', { class: 'card' }, icon('i:' + id, 2), h('div', { class: 'grow' }, h('div', null, itemName(id)), h('div', { class: 'dim' }, `you have ${n}`)),
             h('span', { class: 'cost' }, icon('i:scrip', 1), String(pr)),
             button('Sell', () => { if (self.sell(id, 1)) panel.refresh(); }, { cls: 'small' }),
             n > 1 ? button('All', () => { if (self.sell(id, n)) panel.refresh(); }, { cls: 'small' }) : null));
         }
         return h('div', { class: 'col' },
-          h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, icon('i:scrip', 2), h('b', null, `${scrip} scrip`), h('span', { class: 'grow' }), h('span', { class: 'dim', style: { fontSize: '13px' } }, `Leaves at 18:00`)),
+          h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, icon('i:scrip', 2), h('b', null, `${scrip} scrip`), h('span', { class: 'grow' }), h('span', { class: 'dim' }, `Leaves at 18:00`)),
           h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' } },
             h('div', { class: 'col' }, h('h3', null, 'Buy'), h('div', { class: 'scroll', style: { maxHeight: '52vh' } }, buy.childElementCount ? buy : h('p', { class: 'dim' }, 'Sold out!'))),
             h('div', { class: 'col' }, h('h3', null, 'Sell'), h('div', { class: 'scroll', style: { maxHeight: '52vh' } }, sell.childElementCount ? sell : h('p', { class: 'dim' }, 'Nothing he wants.')))));
@@ -880,7 +880,7 @@ class People {
           }
           body = order.length ? list : h('p', { class: 'dim' }, 'Old records hide in ruins, camps and glowing terminals. Click them to read.');
         } else if (tab === 'radio') {
-          body = self.log.length ? h('div', { class: 'list' }, ...self.log.slice().reverse().map((l) => h('div', { class: 'card', style: { cursor: 'default' } }, h('span', { class: 'dim', style: { fontSize: '12px', whiteSpace: 'nowrap' } }, `Day ${l.day}`), h('span', { class: 'desc' }, l.text))))
+          body = self.log.length ? h('div', { class: 'list' }, ...self.log.slice().reverse().map((l) => h('div', { class: 'card', style: { cursor: 'default' } }, h('span', { class: 'dim', style: { whiteSpace: 'nowrap' } }, `Day ${l.day}`), h('span', { class: 'desc' }, l.text))))
             : h('p', { class: 'dim' }, 'Build a radio station (research Radio) and power it to hear Moth Radio: news, weather, distress calls and raid warnings.');
         } else body = h('div', { class: 'list' }, ...TIPS.map((t) => h('div', { class: 'card', style: { cursor: 'default' } }, icon('ui:info', 1), h('span', { class: 'desc' }, t))));
         return h('div', { class: 'col' }, tabs, h('div', { class: 'scroll', style: { maxHeight: '60vh' } }, body));

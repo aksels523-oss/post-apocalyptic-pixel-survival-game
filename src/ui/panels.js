@@ -82,7 +82,7 @@ export function inventoryPanel(game) {
       const right = h('div', { class: 'col', style: { minWidth: 0 } },
         h('h3', null, 'Hotbar'), ui.grid(p.inv, 0, HOTBAR, { quickMove: qm }, 10),
         h('h3', null, 'Bag'), ui.grid(p.inv, HOTBAR, p.inv.size, { quickMove: qm }, 10),
-        h('div', { class: 'row between' }, h('span', { class: 'dim', style: { fontSize: '13px' } }, 'Click to pick up / place · Shift+click quick-move · Alt+click split'),
+        h('div', { class: 'row between' }, h('span', { class: 'dim' }, 'Click to pick up / place · Shift+click quick-move · Alt+click split'),
           h('div', { class: 'row' }, button('Sort', () => { sortBag(p.inv); ui.refreshSlots(panel.el); }, { icon: 'ui:sort' }), trash)));
       // side by side even in a small window: the bag is what you came for, so it must not wrap below the paper doll
       return h('div', { class: 'row inv-layout', style: { alignItems: 'flex-start', gap: '18px', flexWrap: 'nowrap' } }, left, right);
@@ -123,7 +123,7 @@ export function craftPanel(game, opts = {}) {
       search.addEventListener('input', () => { query = search.value.toLowerCase(); renderList(); });
       search.addEventListener('keydown', (e) => e.stopPropagation());
       const list = h('div', { class: 'list scroll', style: { maxHeight: '58vh' } });
-      const near = h('div', { class: 'dim', style: { fontSize: '13px' } }, 'Nearby: ' + [...stations].map((s) => STATION_NAMES[s] || s).join(', '));
+      const near = h('div', { class: 'dim' }, 'Nearby: ' + [...stations].map((s) => STATION_NAMES[s] || s).join(', '));
       const renderList = () => {
         list.replaceChildren();
         const seen = new Set();
@@ -208,8 +208,8 @@ export function buildPanel(game) {
       }));
       const tools = h('div', { class: 'row between' },
         h('div', { class: 'row' }, button('Pick-up mode', () => { b.toggleRemove(); ui.close('build'); }, { icon: 'ui:deconstruct', key: 'X' }),
-          h('span', { class: 'dim', style: { fontSize: '13px' } }, 'Z copies what is under the pointer')),
-        h('div', { class: 'row' }, h('span', { class: 'dim', style: { fontSize: '13px' } }, 'Paint (brush):'), paints));
+          h('span', { class: 'dim' }, 'Z copies what is under the pointer')),
+        h('div', { class: 'row' }, h('span', { class: 'dim' }, 'Paint (brush):'), paints));
       return h('div', { class: 'col' }, tabs, grid, h('div', { class: 'sep' }), tools);
     },
   };
@@ -232,7 +232,7 @@ export function containerPanel(game, s) {
           s.def.named ? button('Rename', async () => { const n = await ui.prompt('Name this', 'Label', s.name || '', 24); if (n !== null) { s.name = n; game.world.touchStruct(s); panel.title = n || s.def.name; } }, { cls: 'small' }) : null));
       return h('div', { class: 'col' }, head, ui.grid(s.inv, 0, s.inv.size, { quickMove: toBag }, cols),
         h('div', { class: 'sep' }), h('h3', null, 'Your bag'), ui.grid(p.inv, 0, p.inv.size, { quickMove: toCont }, 10),
-        h('span', { class: 'dim', style: { fontSize: '13px' } }, 'Shift+click moves items between the crate and your bag'));
+        h('span', { class: 'dim' }, 'Shift+click moves items between the crate and your bag'));
     },
   };
   watch(ui, panel, [s.inv, p.inv]);

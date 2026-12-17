@@ -47,7 +47,7 @@ export class TitleScreen {
       for (const w of ws) {
         list.append(h('div', { class: 'world-card' },
           h('div', { class: 'col', style: { gap: '2px', flex: 1 } }, h('span', { class: 'name' }, w.name),
-            h('span', { class: 'dim', style: { fontSize: '13px' } }, `${(DIFFICULTIES[w.difficulty] || DIFFICULTIES.balanced).name} · day ${w.day || 1} · played ${fmtPlayed(w.played)} · ${ago(w.savedAt)}`)),
+            h('span', { class: 'dim' }, `${(DIFFICULTIES[w.difficulty] || DIFFICULTIES.balanced).name} · day ${w.day || 1} · played ${fmtPlayed(w.played)} · ${ago(w.savedAt)}`)),
           button('', () => app.play(w.id), { icon: 'ui:play', cls: 'small icon-btn', title: 'Play' }),
           button('', async () => { const n = await app.ui.prompt('Rename world', 'Name', w.name, 40); if (n) { await app.saves.renameWorld(w.id, n); this.show(); } }, { icon: 'ui:notes', cls: 'small icon-btn', title: 'Rename' }),
           button('', () => app.exportWorld(w.id), { icon: 'ui:arrow_down', cls: 'small icon-btn', title: 'Export to a file' }),
@@ -67,7 +67,7 @@ export class TitleScreen {
       button('Settings', () => app.ui.open(settingsPanel(app)), { icon: 'ui:settings', cls: 'small' }),
       button('Controls', () => app.ui.open(helpPanel(app)), { icon: 'ui:info', cls: 'small' }),
       button('About', () => app.ui.open(aboutPanel()), { icon: 'ui:star', cls: 'small' })),
-    h('p', { class: 'dim', style: { fontSize: '12px', margin: '6px 0 0' } }, `Saving to: ${app.storageLabel()}. Muted by default (N). Press \` to hide the game behind a notes page.`));
+    h('p', { class: 'dim', style: { margin: '6px 0 0' } }, `Saving to: ${app.storageLabel()}. Muted by default (N). Press \` to hide the game behind a notes page.`));
     this.el.replaceChildren(this.logo(), box);
   }
   renderNew() {
@@ -81,7 +81,7 @@ export class TitleScreen {
     const diffBox = h('div', { class: 'col', style: { gap: '4px' } });
     const renderDiff = () => diffBox.replaceChildren(...DIFFICULTY_ORDER.map((k) => {
       const d = DIFFICULTIES[k];
-      const c = h('div', { class: 'card' + (k === diff ? ' sel' : '') }, h('div', { class: 'col', style: { gap: '1px' } }, h('span', null, d.name), h('span', { class: 'dim', style: { fontSize: '13px' } }, d.desc)));
+      const c = h('div', { class: 'card' + (k === diff ? ' sel' : '') }, h('div', { class: 'col', style: { gap: '1px' } }, h('span', null, d.name), h('span', { class: 'dim' }, d.desc)));
       c.addEventListener('click', () => { diff = k; renderDiff(); });
       return c;
     }));

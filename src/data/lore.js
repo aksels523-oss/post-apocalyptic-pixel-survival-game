@@ -1,5 +1,5 @@
 // Lore & flavour text for MELIMOS. Plain data, no side effects.
-// Character set: printable ASCII plus the em dash only (the game font is Pixelify Sans latin).
+// Character set: printable ASCII plus the em dash only (the game fonts are latin cuts: see assets/fonts/README.md).
 //
 // WHAT "MELIMOS" MEANS (in-world): the old world's planet-wide garden project. Two hundred and
 // twelve buried "garden engines" tended soil, rain and seasons, linked by the glowing cyan
