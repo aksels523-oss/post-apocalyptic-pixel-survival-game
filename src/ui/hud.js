@@ -84,11 +84,11 @@ export class Hud {
     }
     this._invRef = p.inv;
   }
-  savingState(state) {
+  savingState(state, info) {
     const t = this.saving.querySelector('span');
     if (state === 'saving') { t.textContent = 'Saving'; this.saving.classList.add('on'); }
     else if (state === 'saved') { t.textContent = 'Saved'; this.saving.classList.add('on'); clearTimeout(this._st); this._st = setTimeout(() => this.saving.classList.remove('on'), 1200); }
-    else if (state === 'error') { t.textContent = 'Save failed: will retry'; this.saving.classList.add('on'); }
+    else if (state === 'error') { t.textContent = info === 'quota_exceeded' ? 'Cloud save is full' : 'Save failed: will retry'; this.saving.classList.add('on'); }
   }
 
   update(force = false) {

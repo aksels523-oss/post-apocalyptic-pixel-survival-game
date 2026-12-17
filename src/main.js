@@ -8,7 +8,7 @@ import { Audio } from './engine/audio.js';
 import { Input } from './engine/input.js';
 import { Loop } from './engine/loop.js';
 import { Game } from './game/game.js';
-import { UI, h } from './ui/ui.js';
+import { UI, h, esc } from './ui/ui.js';
 import { Hud } from './ui/hud.js';
 import { TitleScreen } from './ui/title.js';
 import { DEFAULT_SETTINGS, pausePanel, settingsPanel, helpPanel, wardrobePanel, buildNotesPage } from './ui/menus.js';
@@ -30,6 +30,10 @@ function setFavicon(href) {
   l.href = href;
 }
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+// The claude.ai page runtime (absent in the standalone file). Its capabilities resolve later, or to null.
+const inClaude = typeof window !== 'undefined' && !!window.claude && typeof window.claude.use === 'function';
+const downloadsP = inClaude ? Promise.resolve().then(() => window.claude.use('downloads')).catch(() => null) : Promise.resolve(null);
+const withTimeoutOr = (p, ms, fallback) => Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms))]);
 
 async function boot() {
   const bootEl = document.getElementById('boot');
@@ -84,12 +88,27 @@ async function boot() {
         if (game.running && id === game.worldId) await game.saveNow('export');
         const text = await saves.exportWorldById(id);
         const meta = JSON.parse(text).meta || {};
+        const filename = `${(meta.name || 'world').replace(/[^\w\- ]+/g, '').trim() || 'world'}.melimos.json`;
+        if (inClaude) {
+          // Inside the claude.ai page, files leave through the platform's downloads capability,
+          // which asks the player to confirm.
+          const dl = await withTimeoutOr(downloadsP, 8000, null);
+          if (!dl) { ui.toast('Export is not available in this view', { kind: 'bad' }); return; }
+          try { await dl.save({ filename, data: text }); ui.toast('World exported', { kind: 'good' }); }
+          catch (e) {
+            const code = e && e.code;
+            if (code === 'declined') ui.toast('Export cancelled');
+            else if (code === 'rate_limited') ui.toast('A save prompt is already open');
+            else ui.toast('Export failed: ' + esc(code || (e && e.message) || 'unknown'), { kind: 'bad' });
+          }
+          return;
+        }
         const blob = new Blob([text], { type: 'application/json' });
-        const a = h('a', { href: URL.createObjectURL(blob), download: `${(meta.name || 'world').replace(/[^\w\- ]+/g, '').trim() || 'world'}.melimos.json` });
+        const a = h('a', { href: URL.createObjectURL(blob), download: filename });
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         ui.toast('World exported', { kind: 'good' });
-      } catch (e) { console.error(e); ui.toast('Export failed: ' + e.message, { kind: 'bad' }); }
+      } catch (e) { console.error(e); ui.toast('Export failed: ' + esc(e && e.message), { kind: 'bad' }); }
     },
     panic: () => togglePanic(),
     async quitToTitle() {
@@ -181,7 +200,7 @@ async function boot() {
   };
   game.panic = () => togglePanic();
   game.events.on('playerDied', () => setTimeout(() => { if (game.running && game.player && game.player.dead) { ui.closeAll(); ui.open(deathPanel(game)); } }, 900));
-  saves.onStatus = (state) => hud.savingState(state);
+  saves.onStatus = (state, info) => hud.savingState(state, info);
 
   // ---------------------------------------------------------------- screens
   const title = new TitleScreen(app);

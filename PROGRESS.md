@@ -9,9 +9,15 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 6, commit 8ce5aa9)
+## Status (checkpoint 8: first playable published)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory` (Playwright; screenshots in `out/smoke`).
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people` (Playwright; screenshots in `out/smoke`).
+
+Published as a private claude.ai artifact: slug `ac2720e5-d67d-42ac-92e0-ad1fd3f22c36`,
+capabilities `{db:{}, user:{}, downloads:true, ui:{claims:"all"}}`. To update it: build, then
+`publish_files` with `dist/index.html` as `index.html` (slug + base_version from `get_artifact`).
+Saves there go to the viewer's private `data/users/<id>/` subtree (checked in the viewer: save, list, load, notes).
+Outside claude.ai the same file saves to IndexedDB (or localStorage).
 
 | Area | Files | State |
 |---|---|---|
@@ -25,12 +31,15 @@ Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory` (Playwright; 
 | Creatures + combat (wildlife, ghouls, raiders, pets, turrets, traps, raids) | `src/systems/creatures.js` | done |
 | Factory + power (belts, sorters, tunnels, arms, drills, machines, grid, wires) | `src/systems/factory.js` | done |
 | Research (terminals, research screen T, blueprints) | `src/systems/research.js` | done |
-| People: settlers, trader caravans, radio, journal, colony, objectives + ending, rover | `src/systems/people.js` | next |
+| People: settlers, trader caravans, radio, journal, colony, objectives + ending | `src/systems/people.js` | done |
+| Rover vehicle | `src/systems/vehicle.js` | done |
+| claude.ai artifact (cloud save, export through the downloads prompt) | `src/save/storage.js`, `src/main.js` | done |
 
 ## Next steps (in order)
-1. `people.js` (menuPanel answers for 'journal' and 'colony'; settler/trader entities; radio; goals to the Terraformer ending).
-2. Rover vehicle. 3. UI/stealth polish pass. 4. Longer playtests (farm, sleep, raid, save/load) and fixes.
-5. Publish the claude.ai artifact (read the artifacts guide first) and keep `dist/index.html` as the offline file.
+1. Longer playtests: farming loop, sleep, a raid, save → quit → load round trip, death and respawn. Fix what breaks.
+2. Tuning: night spawns (many stray dogs in meadows), early-game pacing.
+3. UI/stealth polish pass (keyboard-only check of every panel, dim mode, panic page).
+4. Republish the artifact after each batch of fixes.
 
 ## Working rules
 * Commit + push a checkpoint after every milestone (and before starting agents).

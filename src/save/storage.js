@@ -30,8 +30,19 @@ export class CloudBackend {
       }
     }
   }
+  // A read may answer from a cached copy (metadata.fromCache) that the store has not confirmed.
+  // Saving over the world after such a read could lose newer progress, so ask once more for a
+  // confirmed answer before trusting it.
+  async _get(make, ms, label) {
+    const snap = await this._retry(() => withTimeout(make().get(), ms, label));
+    if (snap && snap.metadata && snap.metadata.fromCache) {
+      await sleep(1200);
+      try { const again = await withTimeout(make().get(), ms, label); if (again) return again; } catch (e) { console.warn('[storage] confirm read', label, e); }
+    }
+    return snap;
+  }
   async getDoc(path) {
-    const snap = await this._retry(() => withTimeout(this.db.doc(this._abs(path)).get(), 15000, 'get'));
+    const snap = await this._get(() => this.db.doc(this._abs(path)), 15000, 'get');
     return snap && snap.exists ? JSON.parse(JSON.stringify(snap.data())) : null;
   }
   // One write at a time per document: chain writes to the same path.
@@ -51,13 +62,14 @@ export class CloudBackend {
     const col = this.db.collection(abs);
     const out = [];
     if (colPath === 'worlds') {
-      const snap = await this._retry(() => withTimeout(col.limit(1000).get(), 20000, 'list'));
+      const snap = await this._get(() => col.limit(1000), 20000, 'list');
       for (const d of snap.docs) if (d.id.startsWith('w-')) out.push({ id: d.id, data: JSON.parse(JSON.stringify(d.data())) });
       return out;
     }
     let last = -1;
     for (let page = 0; page < 100; page++) {
-      const snap = await this._retry(() => withTimeout(col.where('n', '>', last).orderBy('n').limit(400).get(), 30000, 'page'));
+      const from = last;
+      const snap = await this._get(() => col.where('n', '>', from).orderBy('n').limit(400), 30000, 'page');
       for (const d of snap.docs) { const data = d.data(); out.push({ id: d.id, data }); if (data.n > last) last = data.n; }
       if (onPage) onPage(out.length);
       if (snap.size < 400) break;
@@ -139,7 +151,7 @@ export async function openStorage(onStatus = () => {}) {
   if (claude && typeof claude.use === 'function') {
     onStatus('Connecting to your cloud save…');
     try {
-      const [db, user] = await withTimeout(Promise.all([claude.use('db'), claude.use('user')]), 15000, 'capabilities');
+      const [db, user] = await withTimeout(Promise.all([claude.use('db'), claude.use('user')]), 25000, 'capabilities');
       const uid = user ? await withTimeout(user.id(), 8000, 'uid') : null;
       if (db && uid) {
         const b = new CloudBackend(db, uid);

@@ -22,7 +22,7 @@ function tier(p, cx, cy, rx, ry, h, top, faceA, faceB, rim) {
   // front face band (below the lower half of the ellipse)
   for (let x = Math.ceil(cx - rx); x <= Math.floor(cx + rx); x++) {
     const t = (x + 0.5 - cx) / rx, ye = cy + ry * Math.sqrt(Math.max(0, 1 - t * t));
-    for (let y = Math.round(ye) - 1; y < Math.round(ye) + h; y++) p.set(x, y, ((x - cx) % 7 === 0 || (x - cx) % 7 === -0) ? faceB : (x < cx - rx * 0.4 ? faceA : faceB === faceA ? faceA : (y === Math.round(ye) + h - 1 ? faceB : faceA)));
+    for (let y = Math.round(ye) - 1; y < Math.round(ye) + h; y++) p.set(x, y, ((x - cx) % 7 === 0) ? faceB : (x < cx - rx * 0.4 ? faceA : faceB === faceA ? faceA : (y === Math.round(ye) + h - 1 ? faceB : faceA)));
   }
   p.ellipse(cx, cy, rx, ry, top);
   p.ring(cx, cy, rx, ry, rim);
