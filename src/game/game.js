@@ -372,7 +372,7 @@ export class Game {
     const p = this.player;
     if (!p || p.dead) return;
     const dx = p.x - e.x, dy = p.y - e.y, d2 = dx * dx + dy * dy;
-    if (d2 > 2.2 * 2.2) return;
+    if (d2 > 2.6 * 2.6) return;
     if (d2 > 0.5 * 0.5) { // magnet
       if (!p.inv.canAdd(e.item.id, 1) && !e.bag) return;
       const d = Math.sqrt(d2), sp = 7 / Math.max(0.4, d);

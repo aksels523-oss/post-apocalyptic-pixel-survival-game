@@ -2,7 +2,8 @@
 // cost(x, y) -> extra cost >= 0 to enter the tile, or Infinity if impassable.
 // Returns an array of tile coords [[x,y], ...] from the first step to the goal (excluding start),
 // or null. opts: { radius=40, maxNodes=4000, near=0 (stop within this distance of the goal),
-// diag=true }.
+// diag=true, partial=false (when the goal can't be reached, or lies past the radius, return the
+// path to the closest tile found instead of null) }.
 const R_MAX = 64;
 const SIZE = R_MAX * 2 + 1;
 const N = SIZE * SIZE;
@@ -30,7 +31,12 @@ const DX = [1, 0, -1, 0, 1, -1, -1, 1], DY = [0, 1, 0, -1, 1, 1, -1, -1];
 export function findPath(sx, sy, tx, ty, cost, opts = {}) {
   sx = Math.floor(sx); sy = Math.floor(sy); tx = Math.floor(tx); ty = Math.floor(ty);
   const R = Math.min(R_MAX, opts.radius || 40), maxNodes = opts.maxNodes || 4000, near = opts.near || 0, diag = opts.diag !== false;
-  if (Math.abs(tx - sx) > R || Math.abs(ty - sy) > R) return null;
+  if (Math.abs(tx - sx) > R || Math.abs(ty - sy) > R) {
+    if (!opts.partial) return null;
+    // a far goal: head for the edge of the search area on the way there (raiders spawn past it)
+    const k = (R - 1) / Math.max(Math.abs(tx - sx), Math.abs(ty - sy));
+    tx = sx + Math.round((tx - sx) * k); ty = sy + Math.round((ty - sy) * k);
+  }
   if (sx === tx && sy === ty) return [];
   curStamp++; if (curStamp > 0xfffffff0) { stamp.fill(0); closed.fill(0); curStamp = 1; }
   const ox = sx - R_MAX, oy = sy - R_MAX;

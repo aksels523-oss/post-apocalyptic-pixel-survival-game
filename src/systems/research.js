@@ -96,7 +96,7 @@ class Research {
     const g = this.g, p = g.player;
     const pool = RESEARCH.filter((x) => this.available(x));
     if (!pool.length) { g.ui.toast('You already know everything this blueprint could teach.'); return false; }
-    if (p.inv.remove('blueprint', 1) !== 0) return false;
+    if (!p.inv.take('blueprint')) return false;
     // prefer what you are researching now, else something from the lowest open tier
     const cur = this.cur && pool.find((x) => x.key === this.cur);
     const low = Math.min(...pool.map((x) => x.tier));

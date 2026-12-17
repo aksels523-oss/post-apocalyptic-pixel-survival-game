@@ -70,6 +70,9 @@ export class Inventory {
     if (left !== n) this.changed();
     return n - left;
   }
+  // Uses up exactly n of id, or nothing when there are fewer. True when it took them.
+  // (Use this to pay for something: remove() returns how many it took, not what is missing.)
+  take(id, n = 1) { if (n <= 0 || this.count(id) < n) return false; this.remove(id, n); return true; }
   removeAt(i, n = 1) {
     const s = this.slots[i]; if (!s) return null;
     const k = Math.min(n, s.n);

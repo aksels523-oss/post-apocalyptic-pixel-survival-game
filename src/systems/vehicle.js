@@ -112,7 +112,7 @@ class Vehicles {
         return { label: 'Park the rover here', icon: 'i:rover', reach: 4, kind: 'interact' };
       },
       run(g, t) {
-        const p = g.player; if (p.inv.remove('rover', 1) !== 0) return false;
+        const p = g.player; if (!p.inv.take('rover')) return false;
         const v = new Rover({ x: t.x + 0.5, y: t.y + 0.5, dir: p.dir });
         g.world.addEntity(v); self.rovers.push(v);
         g.sfxAt('place', v.x, v.y);

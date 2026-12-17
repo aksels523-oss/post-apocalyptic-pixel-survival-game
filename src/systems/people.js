@@ -655,7 +655,7 @@ class People {
     const g = this.g, p = g.player, price = this.sellPrice(id);
     if (!price) return false;
     n = Math.min(n, p.inv.count(id)); if (n <= 0) return false;
-    if (p.inv.remove(id, n) !== 0) return false;
+    if (!p.inv.take(id, n)) return false;
     g.giveItem('scrip', price * n);
     g.sfx('coins'); g.events.emit('traded', { sell: id, n }); this._traderSay('sell', 0.4);
     return true;

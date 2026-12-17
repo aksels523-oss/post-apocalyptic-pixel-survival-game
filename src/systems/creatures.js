@@ -43,7 +43,7 @@ export class Projectile extends Entity {
   constructor(x, y, vx, vy, o) {
     super('proj', x, y);
     this.kind = 'proj'; this.vx = vx; this.vy = vy; this.dmg = o.dmg; this.team = o.team; this.owner = o.owner || null;
-    this.life = o.life || 1.2; this.style = o.style || 'bolt'; this.r = 0.1; this.z = 8; this.chain = o.chain || 0; this.hitSet = null;
+    this.life = o.life || 1.2; this.style = o.style || 'bolt'; this.r = 0.1; this.z = 8; this.chain = o.chain || 0; this.hitSet = null; this.overWalls = !!o.overWalls;
   }
   update(game, dt) {
     this.age += dt; this.life -= dt;
@@ -51,7 +51,7 @@ export class Projectile extends Entity {
     const w = game.world, steps = 3;
     for (let k = 0; k < steps; k++) {
       this.x += this.vx * dt / steps; this.y += this.vy * dt / steps;
-      if (w.blocksShot(Math.floor(this.x), Math.floor(this.y))) { this.removed = true; game.fx.burst(this.x, this.y, '#c8b89a', 3, { speed: 1 }); return; }
+      if (w.blocksShot(Math.floor(this.x), Math.floor(this.y), this.overWalls)) { this.removed = true; game.fx.burst(this.x, this.y, '#c8b89a', 3, { speed: 1 }); return; }
       const me = this.owner || this, byPlayer = this.team === 'player';
       const hit = w.nearest(this.x, this.y, 0.55, (e) => e !== this.owner && !e.dead && (e.kind === 'mob' || e.kind === 'player' || e.kind === 'pet' || e.kind === 'settler') && (byPlayer ? e.kind === 'mob' && e.team !== 'ally' : enemies(me.team ? me : this, e)));
       if (hit) {
@@ -463,9 +463,9 @@ class Creatures {
     let ok = true;
     if (ammo === 'power_cell') {
       const d = held.d || {}; let shots = d.shots || 0;
-      if (shots <= 0) { if (p.inv.remove('power_cell', 1) === 0) shots = wdef.shotsPerAmmo || 20; else ok = false; }
+      if (shots <= 0) { if (p.inv.take('power_cell')) shots = wdef.shotsPerAmmo || 20; else ok = false; }
       if (ok) { held.d = { ...d, shots: shots - 1 }; p.inv.changed(); }
-    } else if (ammo) { if (p.inv.remove(ammo, 1) !== 0) ok = false; else p.inv.changed(); }
+    } else if (ammo) { if (!p.inv.take(ammo)) ok = false; }
     p.dir = dirFromVec(target.x - p.x, target.y - p.y, p.dir);
     if (!ok) { g.toast(`Out of ${ITEM[ammo] ? ITEM[ammo].name.toLowerCase() : 'ammo'}`, { kind: 'bad' }); p.swing(0.25); return true; }
     p.swing(0.25);
@@ -593,6 +593,12 @@ class Creatures {
         const m = new Mob(type, x, y, { persistent: false, raid: { x: flag.x + 0.5, y: flag.y + 0.5 } });
         w.addEntity(m); made++;
       }
+      if (!made) {
+        // you are far from the outpost and its land is not loaded: nobody to fight, so they turn back
+        R.active = false; R.warned = false; R.next = w.day + 3 + Math.floor(game.rng() * 3);
+        game.toast('The raiders turned back before they reached your outpost.');
+        return;
+      }
       game.toast('Raiders are attacking your outpost!', { kind: 'bad', time: 5 });
       game.events.emit('raidStart', made);
       game.sfx('alarm');
@@ -605,7 +611,13 @@ class Creatures {
       game.toast('The raiders are gone. You held the outpost.', { kind: 'good' });
     }
   }
-  _flag() { for (const s of this.g.world.structs.values()) if (s.def.kind === 'flag') return s; return null; }
+  // the outpost raids go for: the same flag settlers and traders call home (the oldest one)
+  _flag() {
+    const P = this.g.sys.people, b = P && P.base && P.base();
+    if (b && b.s && !b.s.removed) return b.s;
+    for (const s of this.g.world.structs.values()) if (s.def.kind === 'flag') return s;
+    return null;
+  }
 
   // ---------------------------------------------------------------- turrets & traps
   _defend(game, s, dt) {
@@ -624,12 +636,20 @@ class Creatures {
     // turret
     if (d.power && (!s.powered || s.power < 0.5)) { s.working = false; return; }
     const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
-    if (!s._tgt || s._tgt.dead || s._tgt.removed || Math.hypot(s._tgt.x - cx, s._tgt.y - cy) > d.range) {
+    // only shoot what it can see: trees and rock would eat the ammo (your own walls do not block it)
+    const sees = (e) => { const tx = e.x, ty = e.y - 0.3, n = Math.ceil(Math.hypot(tx - cx, ty - cy) / 0.5); for (let i = 1; i < n; i++) if (w.blocksShot(Math.floor(cx + (tx - cx) * i / n), Math.floor(cy + (ty - cy) * i / n), true)) return false; return true; };
+    s._scan = (s._scan || 0) - dt;
+    const rescan = s._scan <= 0; if (rescan) s._scan = 0.25;
+    if (!s._tgt || s._tgt.dead || s._tgt.removed || Math.hypot(s._tgt.x - cx, s._tgt.y - cy) > d.range || (rescan && !sees(s._tgt))) {
       s._tgt = null;
-      if ((s._scan = (s._scan || 0) - dt) <= 0) { s._scan = 0.25; s._tgt = w.nearest(cx, cy, d.range, (e) => e.kind === 'mob' && (e.team === 'hostile' || e.team === 'raider' || e.huntsPlayer || e.angry > 0 && e.angryAt === game.player) && w.los(cx, cy - 0.5, e.x, e.y - 0.5)) || null; }
+      if (rescan) { s._tgt = w.nearest(cx, cy, d.range, (e) => e.kind === 'mob' && sees(e) && (e.team === 'hostile' || e.team === 'raider' || e.huntsPlayer || e.angry > 0 && e.angryAt === game.player)) || null; }
     }
     const t = s._tgt;
-    if (!t) { s.working = false; return; }
+    if (!t) { s.working = false; s._lt = null; return; }
+    // track the target's speed so shots lead a running raider instead of trailing it
+    if (s._lt === t && dt > 0) { const k = Math.min(1, dt * 6); s._vx += ((t.x - s._lx) / dt - s._vx) * k; s._vy += ((t.y - s._ly) / dt - s._vy) * k; }
+    else { s._lt = t; s._vx = 0; s._vy = 0; }
+    s._lx = t.x; s._ly = t.y;
     const ang = Math.atan2(t.y - cy, t.x - cx);
     const frames = d.art.frames || 1;
     s.frameOverride = ((Math.round(ang / TAU * frames) % frames) + frames) % frames;
@@ -637,9 +657,10 @@ class Creatures {
     if (s._cd > 0) return;
     if (d.ammo) {
       st.acc = (st.acc || 0);
-      if (st.acc <= 0) { if (!s.ins || s.ins.remove(d.ammo, 1) !== 0) { s.working = false; st.noAmmo = true; return; } st.acc = 2; st.noAmmo = false; w.touchStruct(s); }
+      if (st.acc <= 0) { if (!s.ins || !s.ins.take(d.ammo)) { s.working = false; st.noAmmo = true; return; } st.acc = 2; st.noAmmo = false; w.touchStruct(s); }
       st.acc--;
-      shoot(game, { x: cx, y: cy, team: 'ally' }, t.x, t.y - 0.3, { dmg: d.damage, team: 'ally', owner: { x: cx, y: cy, team: 'ally', kind: 'turret' }, style: 'bullet', speed: 26, range: d.range + 1 });
+      const lead = Math.min(0.6, Math.hypot(t.x - cx, t.y - cy) / 26);
+      shoot(game, { x: cx, y: cy, team: 'ally' }, t.x + s._vx * lead, t.y - 0.3 + s._vy * lead, { dmg: d.damage, team: 'ally', owner: { x: cx, y: cy, team: 'ally', kind: 'turret' }, style: 'bullet', speed: 26, range: d.range + 1, overWalls: true });
       game.sfxAt('turret', cx, cy);
     } else {
       // arc turret: chain zaps

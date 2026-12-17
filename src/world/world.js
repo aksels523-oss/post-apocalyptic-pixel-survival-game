@@ -176,9 +176,10 @@ export class World {
     return false;
   }
   // Blocks projectiles? (walls & solid objects, not low sandbags/fences/water)
-  blocksShot(x, y) {
+  // overWalls: your turrets fire over the walls you built (natural rock and trees still stop them)
+  blocksShot(x, y, overWalls = false) {
     const b = this.block(x, y);
-    if (b) { const d = BLOCK_BY_ID[b]; if (d && !d.low && !d.fence && !(d.door && this.doorOpen(x, y))) return true; }
+    if (b) { const d = BLOCK_BY_ID[b]; if (d && !d.low && !d.fence && !(overWalls && d.built) && !(d.door && this.doorOpen(x, y))) return true; }
     const o = this.obj(x, y);
     if (o) { const d = OBJ_BY_ID[o]; if (d && d.solid && d.tall) return true; }
     return false;

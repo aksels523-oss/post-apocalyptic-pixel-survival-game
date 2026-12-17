@@ -236,8 +236,25 @@ if (steps.includes('start')) {
   await ev(() => window.__melimos.game.build.cancel());
   const fire = await ev(([x, y]) => { const g = window.__melimos.game, s = g.world.structAt(x, y); return { built: s && s.key, wood: g.player.inv.count('wood'), stone: g.player.inv.count('stone'), goals: [...(g.sys.people.done || [])] }; }, spot);
   await shot('25-campfire');
+  // a surface ore deposit by hand with a stone pickaxe
+  const oreAt = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player; g.giveItem('pick_stone', 1);
+    for (let r = 1; r < 40; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+      if (Math.max(Math.abs(x), Math.abs(y)) !== r) continue;
+      const tx = Math.floor(p.x) + x, ty = Math.floor(p.y) + y;
+      if (w.ore(tx, ty) && w.ore(tx, ty) !== 5 && !w.obj(tx, ty) && !w.block(tx, ty) && !w.structAt(tx, ty)) { p.x = tx + 0.5; p.y = ty + 2.5; g.camera.follow(p.x, p.y, 0, true); return [tx, ty, w.ore(tx, ty), w.get('oreAmt', tx, ty)]; }
+    }
+    return null;
+  });
+  let ore = null;
+  if (oreAt) {
+    await page.waitForTimeout(300);
+    const items0 = await ev(() => [...window.__melimos.game.player.inv.totals()].reduce((a, [, n]) => a + n, 0));
+    await hold(null); await clickTile(oreAt[0], oreAt[1], 6000);
+    ore = await ev(([x, y, id, amt0, items0]) => { const g = window.__melimos.game, w = g.world; return { ore: id, amt0, amt1: w.get('oreAmt', x, y), gained: [...g.player.inv.totals()].reduce((a, [, n]) => a + n, 0) - items0, hint: g.controller.hover && g.controller.hover.res ? g.controller.hover.res.info.label : null }; }, [...oreAt, items0]);
+  }
   await ev((h) => { const g = window.__melimos.game; g.difficulty.hostiles = h; g.player.invulnerable = false; }, hostiles0);
-  console.log('start', JSON.stringify({ wood, stone, fiber, axe, buildCards: cards, fire }));
+  console.log('start', JSON.stringify({ wood, stone, fiber, axe, buildCards: cards, fire, ore }));
 }
 if (steps.includes('life')) {
   // A longer stretch of ordinary play, driven by real clicks on tiles: farming, sleeping, a raid,
@@ -289,6 +306,8 @@ if (steps.includes('life')) {
   const raid0 = await ev(([x, y]) => {
     const g = window.__melimos.game, w = g.world, C = g.sys.creatures;
     const tur = w.addStructure('turret_gun', x + 5, y - 2, 0); tur.ins.add('bullet', 40);
+    // raids go for your first outpost: keep only this one (earlier steps may have placed another)
+    for (const s of [...w.structs.values()]) if (s.def.kind === 'flag' && !(s.x === x + 3 && s.y === y - 2)) w.removeStructure(s);
     C.raid.next = w.day; C.raid.warned = false; C.raid.active = false;
     w.t = Math.floor((w.t + 7 * 35) / 840) * 840 + (17.5 - 7) * 35;
     return { next: C.raid.next, flag: !!C._flag() };
@@ -299,7 +318,7 @@ if (steps.includes('life')) {
   await page.waitForTimeout(800);
   const raid1 = await ev(() => { const g = window.__melimos.game, w = g.world; const r = w.entities.filter((e) => e.kind === 'mob' && e.raid && !e.removed); return { active: g.sys.creatures.raid.active, raiders: r.length, near: r.map((e) => Math.round(Math.hypot(e.x - g.player.x, e.y - g.player.y))) }; });
   await page.waitForTimeout(6000);
-  const raid2 = await ev(() => { const g = window.__melimos.game, w = g.world; const r = w.entities.filter((e) => e.kind === 'mob' && e.raid && !e.removed); const tur = [...w.structs.values()].find((s) => s.key === 'turret_gun'); return { raiders: r.length, near: r.map((e) => Math.round(Math.hypot(e.x - g.player.x, e.y - g.player.y))), bullets: tur ? tur.ins.count('bullet') : -1, killed: g.stats.killed || 0 }; });
+  const raid2 = await ev(() => { const g = window.__melimos.game, w = g.world; const r = w.entities.filter((e) => e.kind === 'mob' && e.raid && !e.removed); const tur = [...w.structs.values()].find((s) => s.key === 'turret_gun'); return { raiders: r.length, toTurret: r.map((e) => Math.round(Math.hypot(e.x - tur.x - 0.5, e.y - tur.y - 0.5))), bullets: tur ? tur.ins.count('bullet') : -1, killed: g.stats.killed || 0 }; });
   await shot('20-raid');
   await ev(() => { const w = window.__melimos.game.world; w.t = Math.floor((w.t + 7 * 35) / 840) * 840 + 840 + (5.2 - 7) * 35; });
   await page.waitForTimeout(800);
@@ -338,6 +357,93 @@ if (steps.includes('life')) {
   const diff = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => `${k}: ${JSON.stringify(a[k])} -> ${JSON.stringify(b[k])}`);
   console.log('roundtrip', JSON.stringify({ kind: before.kind, listed, quitLoad: diff(before, after), pageReload: diff(before, reloaded), structsNear: before.near.split(',').length }));
   await shot('22-reloaded');
+}
+if (steps.includes('pay')) {
+  // Everything that uses up an item to work: each must take exactly what it needs, and refuse when there is none.
+  await ev(() => { const g = window.__melimos.game, w = g.world, p = g.player; g.difficulty.hostiles = false; for (const e of w.entities) if (e.kind === 'mob') e.removed = true; p.invulnerable = true; p.hp = p.maxHp; w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; });
+  const field = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    const X = Math.floor(p.x) + 6, Y = Math.floor(p.y) - 12;
+    for (let y = Y - 10; y <= Y + 10; y++) for (let x = X - 14; x <= X + 12; x++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setObj(x, y, 0); w.set('block', x, y, 0); w.setOre(x, y, 0, 0); }
+    return [X, Y];
+  });
+  const [X, Y] = field;
+  // ranged weapons, picked on the hotbar with the number keys: a crossbow spends one bolt a shot,
+  // the arc lance one cell per 25 shots, and neither fires with nothing to shoot
+  const ranged = {};
+  for (const [wpn, ammo, n] of [['crossbow', 'bolt', 3], ['arc_lance', 'power_cell', 1]]) {
+    await ev(([wpn, ammo, n]) => {
+      const g = window.__melimos.game, p = g.player;
+      p.inv.remove(ammo, 999); if (!p.inv.count(wpn)) g.giveItem(wpn, 1); g.giveItem(ammo, n);
+      const i = p.inv.slots.findIndex((s) => s && s.id === wpn);
+      if (i >= 10) { const a = p.inv.slots[9], b = p.inv.slots[i]; p.inv.set(9, b); p.inv.set(i, a); } // onto the hotbar
+    }, [wpn, ammo, n]);
+    await hold(wpn);
+    ranged[wpn] = await ev(([wpn, ammo]) => {
+      const g = window.__melimos.game, p = g.player, C = g.sys.creatures, w = g.world;
+      const shots = () => w.entities.filter((e) => e.kind === 'proj' && e.owner === p && !e.removed).length;
+      if (!p.held || p.held.id !== wpn) return { held: p.held && p.held.id };
+      if (wpn === 'arc_lance') p.held.d = { shots: 0 };
+      const s0 = shots(); C.playerAttack({ x: p.x + 4, y: p.y });
+      const out = { fired: shots() - s0, ammoLeft: p.inv.count(ammo), shotsLeft: p.held.d && p.held.d.shots };
+      if (wpn === 'crossbow') { p.inv.remove('bolt', 99); const s1 = shots(); C.playerAttack({ x: p.x + 4, y: p.y }); out.firedEmpty = shots() - s1; }
+      return out;
+    }, [wpn, ammo]);
+  }
+  // the rover: park it by clicking with it held
+  await ev(() => { const g = window.__melimos.game; g.giveItem('rover', 1); });
+  await hold('rover');
+  const rov0 = await ev(() => window.__melimos.game.sys.vehicles.rovers.length);
+  const [px, py] = await ev(() => [Math.floor(window.__melimos.game.player.x), Math.floor(window.__melimos.game.player.y)]);
+  await clickTile(px + 2, py, 700);
+  const rover = await ev((r0) => { const g = window.__melimos.game; return { parked: g.sys.vehicles.rovers.length - r0, inBag: g.player.inv.count('rover') }; }, rov0);
+  await hold(null);
+  // a blueprint teaches one thing; selling pays scrip
+  const paper = await ev(() => {
+    const g = window.__melimos.game, p = g.player, R = g.sys.research, P = g.sys.people;
+    g.giveItem('blueprint', 1); const before = new Set(g.unlocks);
+    const used = R.useBlueprint();
+    const id = ['scrap', 'iron_plate', 'cloth', 'rope'].find((k) => P.sellPrice(k) > 0);
+    p.inv.remove(id, 999); g.giveItem(id, 4); const sc0 = p.inv.count('scrip');
+    const sold = P.sell(id, 3);
+    return { used, learned: [...g.unlocks].filter((k) => !before.has(k)).length, blueprints: p.inv.count('blueprint'), sold, item: id, left: p.inv.count(id), scrip: p.inv.count('scrip') - sc0, price: P.sellPrice(id) * 3 };
+  });
+  // the bloom emitter and the Terraformer on four generators: one fertilizer / one bio-gel each, not one a frame
+  const green0 = await ev(([X, Y]) => {
+    const g = window.__melimos.game, w = g.world;
+    const tf = w.addStructure('terraformer', X, Y, 0); tf.ins.add('bio_gel', 5);
+    for (const [dx, dy] of [[5, 0], [5, 2], [7, 0], [7, 2]]) w.addStructure('burner_generator', X + dx, Y + dy, 0).fuel.add('coal', 20);
+    const bl = w.addStructure('bloom_emitter', X + 5, Y + 4, 0); bl.ins.add('fertilizer', 5);
+    return true;
+  }, [X, Y]);
+  await page.waitForTimeout(4000);
+  const green = await ev(([X, Y]) => {
+    const g = window.__melimos.game, w = g.world, tf = w.structAt(X, Y), bl = w.structAt(X + 5, Y + 4);
+    return { terraformer: { working: tf.working, power: +tf.power.toFixed(2), gelLeft: tf.ins.count('bio_gel'), r: +(tf.st.r || 0).toFixed(2) }, bloom: { working: bl.working, fertLeft: bl.ins.count('fertilizer') } };
+  }, [X, Y]);
+  // a gun turret with 20 bullets against three raiders in the open: 4 hits each, 2 shots a bullet
+  const tur = await ev(async ([X, Y]) => {
+    const g = window.__melimos.game, w = g.world;
+    const tx = X - 6, ty = Y + 7; const t = w.addStructure('turret_gun', tx, ty, 0); t.ins.add('bullet', 20);
+    const made = [];
+    for (let i = 0; i < 3; i++) { const m = w.entityFactory({ t: 'raider', x: tx - 7, y: ty - 3 + i * 3 }); m.persistent = false; m.raid = { x: tx + 0.5, y: ty + 0.5 }; w.addEntity(m); made.push(m); }
+    const t0 = performance.now();
+    while (performance.now() - t0 < 12000 && !made.every((m) => m.dead || m.removed)) await new Promise((r) => setTimeout(r, 100));
+    return { killed: made.filter((m) => m.dead || m.removed).length, bulletsUsed: 20 - t.ins.count('bullet'), seconds: +((performance.now() - t0) / 1000).toFixed(1) };
+  }, [X, Y]);
+  await shot('23-pay');
+  const ok = {
+    crossbow: ranged.crossbow.fired === 1 && ranged.crossbow.ammoLeft === 2 && ranged.crossbow.firedEmpty === 0,
+    arcLance: ranged.arc_lance.fired === 1 && ranged.arc_lance.ammoLeft === 0 && ranged.arc_lance.shotsLeft === 24,
+    rover: rover.parked === 1 && rover.inBag === 0,
+    blueprint: paper.used === true && paper.learned >= 1 && paper.blueprints === 0,
+    sell: paper.sold === true && paper.left === 1 && paper.scrip === paper.price,
+    terraformer: green.terraformer.working && green.terraformer.gelLeft === 4,
+    bloom: green.bloom.working && green.bloom.fertLeft >= 3,
+    turret: tur.killed === 3 && tur.bulletsUsed <= 9,
+  };
+  console.log('pay', JSON.stringify({ ranged, rover, paper, green, turret: tur }));
+  console.log('pay checks', JSON.stringify(ok), Object.values(ok).every(Boolean) ? 'ALL OK' : 'PAY FAIL');
 }
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);

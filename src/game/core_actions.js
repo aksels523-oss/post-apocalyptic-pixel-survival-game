@@ -5,6 +5,7 @@ import { ITEM } from '../data/items.js';
 import { OBJ_BY_ID } from '../data/objects.js';
 import { BLOCK_BY_ID } from '../data/blocks.js';
 import { LOOT } from '../data/loot.js';
+import { ORE_BY_ID } from '../data/ores.js';
 
 const HIT_CD = 0.42;
 const HAND_POWER = 5;
@@ -247,6 +248,38 @@ export function registerCoreActions(game) {
       const broke = g.damageBlock(t.x, t.y, d.built && d.tool !== gp.tool?.def?.tool?.type ? gp.power * 0.5 : gp.power, p);
       if (broke) { g.stats.mined++; g.noise(t.x + 0.5, t.y + 0.5, 2); }
       return !broke;
+    },
+  });
+  // ---------------- surface ore deposits by hand (drills take over later). Oil needs a pumpjack.
+  const ORE_HP = 36;
+  A.register({
+    id: 'mineOre', prio: 36,
+    test(g, t) {
+      if (!t.ore || t.struct || t.block || t.obj) return null;
+      const od = ORE_BY_ID[t.ore]; if (!od || od.drill) return null;
+      const gp = gatherPower(g, 'pick');
+      if (!gp.tool) return { label: `${od.name}: needs a pickaxe`, disabled: 'Craft a stone pickaxe first (C)', reach: 2.4, kind: 'gather' };
+      return { label: `Mine ${od.name}`, icon: 'i:' + gp.tool.id, reach: 2.4, repeat: true, cd: HIT_CD, kind: 'gather', anim: 'use' };
+    },
+    run(g, t) {
+      const w = g.world, od = ORE_BY_ID[w.ore(t.x, t.y)];
+      if (!od || od.drill || !g.player.inv.canAdd(od.item, 1)) return false;
+      const gp = gatherPower(g, 'pick'); if (!gp.tool) return false;
+      facePt(g, t.x + 0.5, t.y + 0.5);
+      g.player.swing(0.3);
+      g.renderer.shakeTile(t.x, t.y);
+      g.sfxAt('mine', t.x + 0.5, t.y + 0.5, { pitch: 0.9 + g.rng() * 0.2 });
+      g.fx.burst(t.x + 0.5, t.y + 0.7, od.color || '#8a8a8a', 3, { speed: 1.4 });
+      const k = 'ore' + t.x + ',' + t.y, e = objDmg.get(k);
+      const d = (e && w.t - e.t < 30 ? e.d : 0) + gp.power;
+      if (d < ORE_HP * (od.slow || 1)) { objDmg.set(k, { d, t: w.t }); return true; }
+      objDmg.delete(k);
+      const amt = w.get('oreAmt', t.x, t.y), n = Math.min(amt, 1 + (g.rng() < 0.35 ? 1 : 0));
+      if (n > 0) { g.giveItem(od.item, n); g.sfx('pickup', { vol: 0.5 }); }
+      w.setOre(t.x, t.y, amt - n > 0 ? od.id : 0, Math.max(0, amt - n));
+      g.stats.mined++;
+      g.noise(t.x + 0.5, t.y + 0.5, 2);
+      return amt - n > 0;   // keeps going while the deposit lasts and the bag has room
     },
   });
   // ---------------- eat / drink what you hold (when nothing else applies)

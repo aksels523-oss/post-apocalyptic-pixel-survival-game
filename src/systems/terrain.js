@@ -379,7 +379,7 @@ class Terrain {
     if (k === 'bloomer') {
       s.working = !!s.powered && !!(s.st.fert > 0 || (s.ins && s.ins.count('fertilizer') > 0));
       if (!s.working) return;
-      if (!(s.st.fert > 0) && s.ins.remove('fertilizer', 1) === 0) { s.st.fert = 60; w.touchStruct(s); }
+      if (!(s.st.fert > 0) && s.ins.take('fertilizer')) { s.st.fert = 60; w.touchStruct(s); }
       const R = s.def.range || 6;
       for (let n = 0; n < 3; n++) {
         const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * R;
@@ -403,7 +403,7 @@ class Terrain {
     const fed = st.gel > 0 || (s.ins && s.ins.count('bio_gel') > 0);
     s.working = !!s.powered && fed && s.power > 0.5;
     if (!s.working) return;
-    if (!(st.gel > 0)) { if (s.ins.remove('bio_gel', 1) === 0) { st.gel = 90; game.world.touchStruct(s); } }
+    if (!(st.gel > 0)) { if (s.ins.take('bio_gel')) { st.gel = 90; game.world.touchStruct(s); } }
     st.gel -= dt;
     st.r = Math.min(maxR, (st.r || 4) + dt * 0.06);
     const cx = s.x + s.w / 2, cy = s.y + s.h / 2, R = st.r, rng = game.rng;
