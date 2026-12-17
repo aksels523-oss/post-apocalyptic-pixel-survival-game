@@ -36,10 +36,12 @@ Outside claude.ai the same file saves to IndexedDB (or localStorage).
 | claude.ai artifact (cloud save, export through the downloads prompt) | `src/save/storage.js`, `src/main.js` | done |
 
 ## Next steps (in order)
-1. Longer playtests: farming loop, sleep, a raid, save → quit → load round trip, death and respawn. Fix what breaks.
-2. Tuning: night spawns (many stray dogs in meadows), early-game pacing.
-3. UI/stealth polish pass (keyboard-only check of every panel, dim mode, panic page).
-4. Republish the artifact after each batch of fixes.
+Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
+kill count, wolf cap, crafting while a menu is open, starter rocks, ore look, real notes pages.
+1. More playtests where bugs are likely: research tiers past mechanization, settlers over several days,
+   trader buy/sell edge cases, terraformer end-to-end with real resources, rover over long distances.
+2. UI polish: check every panel at small laptop sizes (1280x720, 1366x768), dim mode.
+3. Republish the artifact after each batch of fixes (`publish_files`, see above).
 
 ## Working rules
 * Commit + push a checkpoint after every milestone (and before starting agents).

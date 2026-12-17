@@ -155,15 +155,28 @@ export function wardrobePanel(app) {
 
 // ------------------------------------------------------------------ notes page (panic key)
 export function buildNotesPage(app) {
+  // Three real pages (saved with the game's settings), so it works as an actual notebook.
+  const PAGES = [['mine', 'My notes'], ['lecture', 'Lecture'], ['todo', 'To do']];
+  const pages = { mine: '', lecture: '', todo: '' };
+  for (const [k] of PAGES) if (app.notesPages && typeof app.notesPages[k] === 'string') pages[k] = app.notesPages[k];
+  if (!pages.mine && app.notesText) pages.mine = app.notesText;
+  let cur = 'mine', t = null;
   const ta = h('textarea', { placeholder: 'Notes you can type in', spellcheck: 'true' });
-  ta.value = app.notesText || '';
-  let t = null;
-  ta.addEventListener('input', () => { app.notesText = ta.value; clearTimeout(t); t = setTimeout(() => app.saveNotes(), 600); });
+  ta.value = pages[cur];
+  ta.addEventListener('input', () => {
+    pages[cur] = ta.value; app.notesText = pages.mine; app.notesPages = { ...pages };
+    clearTimeout(t); t = setTimeout(() => app.saveNotes(), 600);
+  });
   ta.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.shiftKey) return; e.stopPropagation(); });
+  const items = PAGES.map(([k, name]) => h('div', { class: k === cur ? 'sel' : '', onclick: () => {
+    cur = k; ta.value = pages[k];
+    items.forEach((el, i) => el.classList.toggle('sel', PAGES[i][0] === k));
+    ta.focus();
+  } }, name));
   const today = new Date();
   const el = h('div', { id: 'notes-page', class: 'hidden' },
     h('header', null, h('b', null, 'Notes'), h('span', null, today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))),
-    h('div', { class: 'notes-main' }, h('aside', null, h('div', { class: 'sel' }, 'My notes'), h('div', null, 'Lecture'), h('div', null, 'To do')), ta));
+    h('div', { class: 'notes-main' }, h('aside', null, ...items), ta));
   el.textarea = ta;
   return el;
 }

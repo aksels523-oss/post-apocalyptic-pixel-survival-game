@@ -68,7 +68,7 @@ async function boot() {
 
   const app = {
     root, game, ui, hud, saves, settings, input,
-    notesText: notesDoc.text || '',
+    notesText: notesDoc.text || '', notesPages: notesDoc.pages && typeof notesDoc.pages === 'object' ? notesDoc.pages : null,
     lastLook: profile.look || null, lastPlayerName: profile.name || null,
     storageLabel() {
       return { cloud: 'your Claude account (cloud save)', idb: 'this browser (IndexedDB)', local: 'this browser (local storage)', memory: 'nowhere: progress is lost when the page closes' }[saves.kind] || saves.kind;
@@ -82,7 +82,7 @@ async function boot() {
       app.saveSettings();
     },
     saveSettings() { clearTimeout(app._st); app._st = setTimeout(() => saves.setDoc('settings', settings), 500); },
-    saveNotes() { saves.setDoc('notes', { text: app.notesText }); },
+    saveNotes() { saves.setDoc('notes', app.notesPages ? { text: app.notesText, pages: app.notesPages } : { text: app.notesText }); },
     async exportWorld(id) {
       try {
         if (game.running && id === game.worldId) await game.saveNow('export');

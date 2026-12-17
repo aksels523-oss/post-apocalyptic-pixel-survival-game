@@ -153,7 +153,8 @@ label { color: var(--dim); font-size: 13px; }
 #notes-page header b { color: #1f2328; font-weight: 600; font-size: 16px; }
 #notes-page .notes-main { display: flex; flex: 1; min-height: 0; }
 #notes-page aside { width: 220px; border-right: 1px solid #e3e6ea; padding: 12px; font-size: 14px; color: #57606a; }
-#notes-page aside div { padding: 6px 8px; border-radius: 6px; }
+#notes-page aside div { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+#notes-page aside div:hover { background: #f6f8fa; }
 #notes-page aside div.sel { background: #f2f4f7; color: #1f2328; }
 #notes-page textarea { flex: 1; border: 0; outline: none; resize: none; padding: 24px 32px; font-size: 16px; line-height: 1.6; color: #1f2328; font-family: inherit; background: #fff; }
 @media (max-width: 700px) { #notes-page aside { display: none; } }
