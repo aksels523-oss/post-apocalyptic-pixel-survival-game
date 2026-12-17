@@ -689,7 +689,10 @@ class People {
     if (box) box.append(this.goalEl); else hud.el.append(this.goalEl);
     this.radioEl = h('div', { class: 'radio-line hidden' });
     this.bubbleBox = h('div', { class: 'bubbles' });
-    hud.el.append(this.radioEl, this.bubbleBox);
+    // the radio line heads the toast column, so toasts stack under it instead of covering it
+    const toasts = game.ui.toastBox;
+    if (toasts) toasts.prepend(this.radioEl); else hud.el.append(this.radioEl);
+    hud.el.append(this.bubbleBox);
     this._goalShown = false; this._renderGoal();
   }
   drawOverlay(r) {
