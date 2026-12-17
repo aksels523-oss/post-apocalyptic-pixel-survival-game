@@ -446,7 +446,7 @@ if (steps.includes('pay')) {
   console.log('pay checks', JSON.stringify(ok), Object.values(ok).every(Boolean) ? 'ALL OK' : 'PAY FAIL');
 }
 if (steps.includes('weather')) {
-  // weather has to build up at a normal frame rate (it once could only start below 36 fps), and the
+  // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after
   const A = () => ev(() => { const g = window.__melimos.game, d = window.__melimos.audioDebug(), i = g.weatherInfo(); return { info: i.kind, level: +i.intensity.toFixed(2), wet: i.wet, sound: d.weather, mood: d.wantMood }; });
   await ev(() => { const g = window.__melimos.game; for (const e of g.world.entities) if (e.kind === 'mob') e.removed = true; g.sys.weather.setWeather('rain'); });
