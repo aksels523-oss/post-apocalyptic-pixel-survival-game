@@ -13,6 +13,8 @@ import { ARM_CLAW, WIRE } from '../art/machines.js';
 
 const SPACING = 0.5;          // min distance between items on one belt tile
 const POWER_KINDS = new Set(['generator', 'solar', 'wind', 'battery', 'pole']);
+// How many tiles around itself a power node powers machines: poles by their supply, generators and the like 2.
+const supplyOf = (n) => (n.def.kind === 'pole' ? n.def.supply ?? 3 : 2);
 const LOGI = new Set(['belt', 'splitter', 'junction', 'tunnel']);
 const rightOf = (d) => (d + 1) & 3, leftOf = (d) => (d + 3) & 3;
 
@@ -360,17 +362,49 @@ class Factory {
         }
       }
     }
-    // consumers join the grid of any node whose supply area touches them
-    const w = this.g.world;
+    // consumers join the grid of the nearest node whose supply area touches them
+    const w = this.g.world, feed = new Map();
     for (const n of nodes) {
-      const sup = n.def.kind === 'pole' ? (n.def.supply ?? 3) : 2;
+      const sup = supplyOf(n);
       for (const c of w.structsIn(n.x - sup, n.y - sup, n.x + n.w - 1 + sup, n.y + n.h - 1 + sup)) {
-        if (c === n || c.net || POWER_KINDS.has(c.def.kind) || !(c.def.power > 0)) continue;
-        c.net = n.net; n.net.consumers.push(c);
+        if (c === n || POWER_KINDS.has(c.def.kind) || !(c.def.power > 0)) continue;
+        const d = Math.hypot(cx(c) - cx(n), cy(c) - cy(n)), f = feed.get(c);
+        if (!f || d < f.d) feed.set(c, { n, d });
       }
     }
+    for (const [c, f] of feed) { c.net = f.n.net; f.n.net.consumers.push(c); }
+    // wires: pole to pole, pole to the generators and batteries it links, pole to the machines it powers
     this.wires = [];
-    for (const a of nodes) if (a.def.kind === 'pole') for (const b of nodes) if (b !== a && b.id > a.id && b.def.kind === 'pole' && a.net === b.net && Math.hypot(cx(a) - cx(b), cy(a) - cy(b)) <= Math.min(reach(a), reach(b))) this.wires.push([a, b]);
+    const poles = nodes.filter((n) => n.def.kind === 'pole');
+    for (const a of poles) for (const b of poles) if (b.id > a.id && a.net === b.net && Math.hypot(cx(a) - cx(b), cy(a) - cy(b)) <= Math.min(reach(a), reach(b))) this.wires.push([a, b]);
+    for (const b of nodes) {
+      if (b.def.kind === 'pole') continue;
+      let best = null, bd = 1e9;
+      for (const a of poles) { const d = Math.hypot(cx(a) - cx(b), cy(a) - cy(b)); if (a.net === b.net && d <= reach(a) && d < bd) { bd = d; best = a; } }
+      if (best) this.wires.push([best, b]);
+    }
+    for (const [c, f] of feed) if (f.n.def.kind === 'pole') this.wires.push([f.n, c]);
+  }
+  // While placing a pole or generator: the area it powers, its wire reach and the machines it would
+  // power. While placing a machine that needs power: the areas existing poles power.
+  drawPlacing(r, t) {
+    const info = t.info; if (!info || info.kind !== 'structure') return;
+    const d = info.def, c = r.ctx, T = 16;
+    const area = (x, y, w, h, sup, a = 1) => {
+      c.fillStyle = `rgba(255,207,92,${0.09 * a})`; c.fillRect((x - sup) * T + r.ox, (y - sup) * T + r.oy, (w + sup * 2) * T, (h + sup * 2) * T);
+      c.strokeStyle = `rgba(255,207,92,${0.5 * a})`; c.lineWidth = 1; c.strokeRect((x - sup) * T + r.ox + 0.5, (y - sup) * T + r.oy + 0.5, (w + sup * 2) * T - 1, (h + sup * 2) * T - 1);
+    };
+    if (POWER_KINDS.has(d.kind) && d.kind !== 'battery') {
+      const sup = supplyOf({ def: d });
+      area(t.x, t.y, t.w, t.h, sup);
+      if (d.reach) { c.strokeStyle = 'rgba(72,216,200,0.45)'; c.beginPath(); c.arc((t.x + t.w / 2) * T + r.ox, (t.y + t.h / 2) * T + r.oy, d.reach * T, 0, Math.PI * 2); c.stroke(); }
+      c.strokeStyle = '#8fd06a';
+      for (const s of this.g.world.structsIn(t.x - sup, t.y - sup, t.x + t.w - 1 + sup, t.y + t.h - 1 + sup)) {
+        if (s.def.power > 0 && !POWER_KINDS.has(s.def.kind)) c.strokeRect(s.x * T + r.ox + 0.5, s.y * T + r.oy + 0.5, s.w * T - 1, s.h * T - 1);
+      }
+    } else if (d.power > 0) {
+      for (const n of this.power) if (!n.removed && n.def.kind !== 'battery' && Math.abs(n.x - t.x) < 28 && Math.abs(n.y - t.y) < 20) area(n.x, n.y, n.w, n.h, supplyOf(n), 0.8);
+    }
   }
   sunFactor() {
     const w = this.g.world, hr = w.hour;
@@ -463,7 +497,9 @@ class Factory {
     r.spr('im:' + s.st.item, s.x * 16 - (e ? e.ax : 0) + cx - 4, s.y * 16 - (e ? e.ay : 10) + cy - 4);
   }
   _wireAt(s) {
-    const W = WIRE[s.key], key = `s:${s.key}:0:0`, e = S.has(key) ? S.get(key) : null, m = W ? W.main : [8, 1];
+    const W = WIRE[s.key];
+    if (!W) return [(s.x + s.w / 2) * 16, s.y * 16 - (s.def.art.top || 0) + 4];   // the top of anything else
+    const key = `s:${s.key}:0:0`, e = S.has(key) ? S.get(key) : null, m = W.main;
     return [s.x * 16 - (e ? e.ax : 0) + m[0], s.y * 16 - (e ? e.ay : s.def.art.top || 0) + m[1]];
   }
   drawWorldTop(r) {
@@ -507,7 +543,7 @@ class Factory {
   }
   powerLine(s) {
     const n = s.net;
-    if (!n) return s.def.power > 0 || POWER_KINDS.has(s.def.kind) ? 'Not connected: place a power pole within 3 tiles (or a generator next to it).' : '';
+    if (!n) return s.def.power > 0 || POWER_KINDS.has(s.def.kind) ? 'Not connected: place a power pole within 4 tiles (or a generator within 2), wired to a generator.' : '';
     const bat = n.cap > 0 ? ` · batteries ${Math.round((n.stored / n.cap) * 100)}%` : '';
     return `Grid: ${Math.round(n.prod)} kW available, ${Math.round(n.demand)} kW used · ${Math.round(Math.min(1, n.sat) * 100)}% satisfied${bat}`;
   }

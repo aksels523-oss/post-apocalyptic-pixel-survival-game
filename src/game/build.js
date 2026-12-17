@@ -238,6 +238,7 @@ export class Build {
     }
     const info = t.info;
     if (!info) return;
+    if (this.game.sys.factory && this.game.sys.factory.drawPlacing) this.game.sys.factory.drawPlacing(r, t);   // power areas
     ctx.globalAlpha = t.ok ? 0.72 : 0.42;
     let key = null;
     if (info.kind === 'structure') key = info.def.kind === 'belt' ? `s:${info.key}:${t.rot}:s:0` : `s:${info.key}:${info.def.rotates || info.def.rotatesFree ? t.rot : 0}:0`;

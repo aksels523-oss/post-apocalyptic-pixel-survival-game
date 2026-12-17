@@ -104,8 +104,8 @@ export const STRUCTURES = [
   S('solar_panel', 'Solar panel', 'power', { kind: 'solar', w: 2, h: 2, hp: 160, art: { top: 6 }, power: -45, desc: 'Up to 45 kW in sunlight. Nothing at night.' }),
   S('wind_turbine', 'Wind turbine', 'power', { kind: 'wind', hp: 160, art: { top: 40, frames: 4 }, power: -35, noise: 1, desc: 'Up to 35 kW, more in the windy north and in storms.' }),
   S('battery_bank', 'Battery bank', 'power', { kind: 'battery', w: 2, h: 1, hp: 200, art: { top: 12 }, capacity: 10000, rate: 300, desc: 'Stores 10 MJ to keep lights on at night.' }),
-  S('power_pole', 'Power pole', 'power', { kind: 'pole', solid: true, hp: 80, art: { top: 28 }, reach: 7.5, supply: 3, desc: 'Connects to poles within 7 tiles and powers machines within 3 tiles.' }),
-  S('power_tower', 'Power tower', 'power', { kind: 'pole', hp: 200, art: { top: 44 }, reach: 18, supply: 1, desc: 'Long-distance power link (18 tiles).' }),
+  S('power_pole', 'Power pole', 'power', { kind: 'pole', solid: true, hp: 80, art: { top: 28 }, reach: 7.5, supply: 4, desc: 'Wires to poles and generators within 7 tiles, and powers machines within 4 tiles.' }),
+  S('power_tower', 'Power tower', 'power', { kind: 'pole', hp: 200, art: { top: 44 }, reach: 18, supply: 2, desc: 'Long-distance power link (18 tiles); powers machines within 2 tiles.' }),
 
   // ---------------- defense ----------------
   S('spike_trap', 'Spike trap', 'defense', { kind: 'trap', solid: false, hp: 200, art: { top: 0, frames: 2 }, damage: 14, cooldown: 0.8, desc: 'Hurts enemies that step on it.' }),

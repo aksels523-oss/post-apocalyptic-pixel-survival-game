@@ -682,6 +682,48 @@ if (steps.includes('doors')) {
     console.log('doors checks', JSON.stringify(dr), ok.every(Boolean) ? 'ALL OK' : 'DOORS FAIL');
   }
 }
+if (steps.includes('power')) {
+  // A generator, a pole 6 tiles away, an electric lamp 4 tiles past the pole and an arc smelter by it:
+  // both get power, and wires run pole-generator, pole-lamp and pole-smelter. Then a pole held in
+  // build mode shows its area. Prints `power checks ... ALL OK` or `POWER FAIL`.
+  const pw = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    const clear = (x0, y0) => { for (let x = x0; x < x0 + 20; x++) for (let y = y0; y < y0 + 10; y++) if (w.isWater(x, y) || w.block(x, y) || w.structAt(x, y)) return false; return true; };
+    for (let r = 0; r < 40; r += 3) for (let a = 0; a < 8; a++) {
+      const x0 = Math.floor(p.x) + Math.round(Math.cos(a * Math.PI / 4) * r) - 8, y0 = Math.floor(p.y) - 5 + Math.round(Math.sin(a * Math.PI / 4) * r);
+      if (!clear(x0, y0)) continue;
+      for (let x = x0; x < x0 + 20; x++) for (let y = y0; y < y0 + 10; y++) w.setObj(x, y, 0);
+      const gen = w.addStructure('burner_generator', x0 + 1, y0 + 4, 0); gen.fuel.add('coal', 10);
+      const pole = w.addStructure('power_pole', x0 + 8, y0 + 4, 0);
+      const lamp = w.addStructure('electric_lamp', x0 + 12, y0 + 4, 0);
+      const sm = w.addStructure('electric_smelter', x0 + 7, y0 + 6, 0); sm.ins.add('copper_ore', 6);
+      p.x = x0 + 9.5; p.y = y0 + 2.5; g.camera.follow(p.x, p.y, 0, true);
+      w.t = (22 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;   // night, so the lamp wants power
+      return { gen: gen.id, pole: pole.id, lamp: lamp.id, sm: sm.id, at: [x0, y0] };
+    }
+    return null;
+  });
+  if (!pw) console.log('power checks POWER FAIL: no clear spot');
+  else {
+    await page.waitForTimeout(2500);
+    const r = await ev((ids) => {
+      const g = window.__melimos.game, w = g.world, F = g.sys.factory, S = (id) => w.structs.get(id);
+      const wired = (a, b) => (F.wires || []).some(([x, y]) => (x.id === a && y.id === b) || (x.id === b && y.id === a));
+      return { lamp: S(ids.lamp).powered, smelter: S(ids.sm).powered && S(ids.sm).working, poleGen: wired(ids.pole, ids.gen), poleLamp: wired(ids.pole, ids.lamp), poleSmelter: wired(ids.pole, ids.sm), wires: (F.wires || []).length };
+    }, pw);
+    await shot('38-power-wires');
+    // a pole in hand: the build preview shows the area it powers
+    await ev(() => { const g = window.__melimos.game; g.giveItem('power_pole', 1); });
+    await hold('power_pole');
+    const [sx, sy] = await tileXY(pw.at[0] + 14, pw.at[1] + 6); await page.mouse.move(sx, sy); await page.waitForTimeout(400);
+    await shot('39-power-placing');
+    await hold(null);
+    const ok = [r.lamp, r.smelter, r.poleGen, r.poleLamp, r.poleSmelter];
+    console.log('power checks', JSON.stringify(r), ok.every(Boolean) ? 'ALL OK' : 'POWER FAIL');
+  }
+}
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after
