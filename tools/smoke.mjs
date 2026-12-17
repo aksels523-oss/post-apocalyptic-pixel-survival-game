@@ -812,6 +812,8 @@ if (steps.includes('jobs')) {
     for (let i = 0; i < 16; i++) {
       await page.waitForTimeout(5000);
       samples.push(await ev(() => { const g = window.__melimos.game; return g.world.hour.toFixed(1) + ' ' + g.sys.people.settlers.map((s) => s.job + ':' + (s.doing || '').slice(0, 40) + (s.job === 'hunt' ? ' why=' + s.why + ' rest=' + Math.round((s.huntRest || 0) - g.world.t) + ' prey=' + (s.prey ? s.prey.type : '-') : '')).join(' | '); }));
+      // wildlife does not spawn by day at 30x: keep a little game about, as normal play would
+      await ev(([x0, y0]) => { const g = window.__melimos.game, w = g.world; if (w.isNight) return; const n = w.entities.filter((e) => e.kind === 'mob' && !e.dead && !e.removed && e.team === 'wild').length; if (n < 2) { const e = w.entityFactory({ t: Math.random() < 0.5 ? 'hare' : 'buck', x: x0 + 24 + Math.random() * 6, y: y0 + 10 + Math.random() * 4 }); e.persistent = false; w.addEntity(e); } }, [setup.x0, setup.y0]);
       const gd = await ev(() => { const g = window.__melimos.game, h = g.world.hour; if (!(h >= 22 || h < 5)) return null; const s = g.sys.people.settlers.find((x) => x.job === 'guard'); return s ? s.doing || 'idle' : null; });
       if (gd && !nightGuard) nightGuard = gd;
       if (i === 3) await shot('41-jobs-day1');
@@ -844,9 +846,11 @@ if (steps.includes('jobs')) {
       smelted: (n.iron_plate || 0) > 0, hunted: (ev2.hunted || 0) > 0, harvested: ev2.harvests > 0,   // (wildlife does not spawn by day at 30x: the hunter has what was set out)
       fed: r.hunger.every((h) => h > 25), studied: (await ev(() => { const R = window.__melimos.game.sys.research; return R.units('mechanization') + (R.isDone('mechanization') ? 99 : 0) - window.__units0; })) > 0,
       guardAwake: nightGuard && !/Sleeping/.test(nightGuard),
+      skilled: await ev(() => window.__melimos.game.sys.people.settlers.some((s) => s.level() >= 1)),
     };
     console.log('jobs field', JSON.stringify(field), 'smelter', JSON.stringify(r.sm), 'hunger', JSON.stringify(r.hunger), 'at day', r.day, r.hour);
     console.log('jobs stock', JSON.stringify(n), 'events', JSON.stringify(ev2));
+    console.log('jobs skills', await ev(() => window.__melimos.game.sys.people.settlers.map((s) => s.job + ':' + s.level() + '(' + (s.xp[s.job] || 0) + ')').join(' ')));
     console.log('jobs doing', samples[samples.length - 1]);
     if (process.env.SMOKE_DEBUG) for (const x of samples) console.log('JD', x.split(' | ').filter((t) => /^hunt/.test(t)).join(''));
     console.log('jobs checks', JSON.stringify(res), Object.values(res).every(Boolean) ? 'ALL OK' : 'JOBS FAIL');

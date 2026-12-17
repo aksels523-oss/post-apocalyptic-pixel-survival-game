@@ -92,12 +92,23 @@ export class Settler extends Entity {
     this.hunger = o.hunger ?? 80; this.met = !!o.met; this.bedId = o.bedId || 0;
     this.homeX = o.homeX ?? (data.home ? data.home.x + 0.5 : this.x); this.homeY = o.homeY ?? (data.home ? data.home.y + 0.5 : this.y);
     this.carry = o.carry && ITEM[o.carry.id] ? o.carry : null;
+    this.xp = o.xp && typeof o.xp === 'object' ? { ...o.xp } : {};   // work done per job: skill grows with it
     this.persistent = true; this.global = this.joined; this.alwaysActive = this.joined;
     this.down = 0; this.say = ''; this.sayT = 0; this.lastSay = -999; this.task = null; this.taskAge = 0; this.actT = 0;
     this.target = null; this.atkCd = 0; this.atkT = 0; this.path = null; this.workT = 1 + Math.random() * 2; this.scanT = 0; this.eatT = 0;
     this.inBed = false; this.sitting = false; this.using = false; this.moving = false; this.wanderT = 0; this.goal = null; this.doing = '';
   }
   get traitDef() { return SETTLER_TRAIT[this.trait]; }
+  // skill in a job: 0..5 from the work done in it (40, 160, 360, 640, 1000 tasks: about a week of steady
+  // work for the top); each level works 8% faster
+  level(job = this.job) { return Math.min(5, Math.floor(Math.sqrt((this.xp[job] || 0) / 40))); }
+  gainXp(game, job) {
+    if (!job || job === 'rest') return;
+    const before = this.level(job);
+    this.xp[job] = (this.xp[job] || 0) + 1;
+    const now = this.level(job);
+    if (now > before) game.toast(`${esc(this.name)} is getting good at the work: ${esc(JOB_NAME[job] || job)} level ${now}.`, { kind: 'good', icon: 'ui:person', time: 3.5 });
+  }
   fx(k) { const t = this.traitDef; return (t && t.effect[k]) || 1; }
   get mood() { const t = this.traitDef; return Math.max(0, Math.min(10, 6 + ((t && t.effect.mood) || 0) + (this.hunger < 20 ? -3 : this.hunger > 60 ? 1 : 0) + (this.bedId ? 1 : -1))); }
   speak(game, kind, force = false) {
@@ -199,8 +210,8 @@ export class Settler extends Entity {
       if (walkTo(this, game, t.x, t.y, dt, this.def.speed * (this.hunger < 15 ? 0.75 : 1), t.stop || 1.0)) {
         this.using = t.kind !== 'patrol'; this.moving = false;
         if (t.kind !== 'patrol') this.dir = dirFromVec(t.x - this.x, t.y - this.y, this.dir);
-        this.actT += dt * this.fx(t.skill || 'work') * (this.mood >= 7 ? 1.1 : this.mood <= 3 ? 0.85 : 1);
-        if (this.actT >= (t.time || 1.2)) { this.actT = 0; this.task = null; sys.doTask(this, t); }
+        this.actT += dt * this.fx(t.skill || 'work') * (this.mood >= 7 ? 1.1 : this.mood <= 3 ? 0.85 : 1) * (1 + 0.08 * this.level());
+        if (this.actT >= (t.time || 1.2)) { this.actT = 0; this.task = null; sys.doTask(this, t); if (t.kind !== 'patrol' && t.kind !== 'store') this.gainXp(game, this.job); }
       } else if (this.taskAge > 30) { sys.release(t); this.task = null; }
       return;
     }
@@ -249,7 +260,7 @@ export class Settler extends Entity {
   }
   toJSON() {
     return { t: 'settler', x: +this.x.toFixed(2), y: +this.y.toFixed(2), hp: Math.round(this.hp), name: this.name, trait: this.trait, spec: this.spec, joined: this.joined,
-      job: this.job, hunger: Math.round(this.hunger), met: this.met, bedId: this.bedId, homeX: +this.homeX.toFixed(1), homeY: +this.homeY.toFixed(1), carry: this.carry };
+      job: this.job, hunger: Math.round(this.hunger), met: this.met, bedId: this.bedId, homeX: +this.homeX.toFixed(1), homeY: +this.homeY.toFixed(1), carry: this.carry, xp: this.xp };
   }
 }
 
@@ -354,7 +365,11 @@ class People {
         if (this.rebuild.length > 200) this.rebuild.shift();
       }),
       // a hunter fetches the catch from where it fell, then rests a while (however the kill came)
-      ev.on('mobKilled', (m, src) => { if (src && src.kind === 'settler' && src.job === 'hunt' && m.team === 'wild') { src.catchAt = { x: m.x, y: m.y }; src.huntRest = game.world.t + HOUR_SECONDS * 2; src.prey = null; } }),
+      ev.on('mobKilled', (m, src) => {
+        if (!src || src.kind !== 'settler') return;
+        if (src.job === 'hunt' && m.team === 'wild') { src.catchAt = { x: m.x, y: m.y }; src.huntRest = game.world.t + HOUR_SECONDS * 2; src.prey = null; for (let i = 0; i < 3; i++) src.gainXp(game, 'hunt'); }
+        else if (src.job === 'guard' && (m.team === 'hostile' || m.team === 'raider')) for (let i = 0; i < 3; i++) src.gainXp(game, 'guard');
+      }),
       ev.on('machineCrafted', (s, r) => { if (r && r.out === 'iron_plate') game.stats.smelted = (game.stats.smelted || 0) + 1; }),
     ];
     for (const e of ['sleepEnd', 'planted', 'settlerJoined', 'traded']) this._un.push(ev.on(e, () => this.seen.add(e)));
@@ -807,6 +822,8 @@ class People {
           parts.push(h('div', { class: 'kv' }, h('span', null, 'Doing'), h('span', null, st.doing || 'Taking a break'), h('span', null, 'Food'), h('span', null, st.hunger > 60 ? 'Well fed' : st.hunger > 30 ? 'Peckish' : 'Hungry'),
             h('span', null, 'Mood'), h('span', null, st.mood >= 7 ? 'Happy' : st.mood >= 4 ? 'Fine' : 'Unhappy'), h('span', null, 'Bed'), h('span', null, st.bedId ? 'Has a bed' : 'No bed')));
           parts.push(h('h3', null, 'Job'), self.jobPicker(st, panel), h('div', { class: 'desc' }, (JOBS.find((j) => j[0] === st.job) || [])[2] || ''));
+          const skills = JOBS.filter(([k]) => st.level(k) > 0).map(([k, n]) => `${n} ${'★'.repeat(st.level(k))}`);
+          parts.push(h('div', { class: 'dim' }, skills.length ? 'Skills: ' + skills.join(' · ') : 'Skills grow with the work they do: up to 5 stars, each 8% faster.'));
           parts.push(h('div', { class: 'row', style: { marginTop: '8px' } }, button('Rename', async () => { const n = await g.ui.prompt('Rename', 'Name', st.name, 20); if (n) { st.name = n.slice(0, 20); panel.title = st.name; panel.refresh(); } }, { cls: 'small' }),
             button('Ask them to leave', () => { self.dismiss(st); g.ui.close('settler'); }, { cls: 'small' })));
         }
@@ -826,7 +843,7 @@ class People {
   }
   // a job menu (the colony list); picking one sets it at once
   jobSelect(st, panel) {
-    const sel = h('select', { class: 'text', style: { width: 'auto', padding: '2px 6px' }, title: 'Job' }, ...JOBS.map(([k, n, desc]) => h('option', { value: k, title: desc }, n)));
+    const sel = h('select', { class: 'text', style: { width: 'auto', padding: '2px 6px' }, title: 'Job' }, ...JOBS.map(([k, n, desc]) => h('option', { value: k, title: desc }, n + (st.level(k) ? ' ' + '★'.repeat(st.level(k)) : ''))));
     sel.value = st.job;
     sel.addEventListener('click', (e) => e.stopPropagation());
     sel.addEventListener('change', () => { st.job = sel.value; if (st.task) this.release(st.task); st.task = null; st.why = ''; this.g.sfx('ui_click'); panel.refresh(); });
