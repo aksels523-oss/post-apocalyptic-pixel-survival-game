@@ -9,15 +9,17 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 10: weather, music, font fixed; artifact version 1797534137-f4e6)
+## Status (checkpoint 11: clear text in Galmuri; artifact version 1797535637-3ebd)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
 Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,weather` (Playwright;
-screenshots in `out/smoke`). It should end with `no console errors`, `pay checks ... ALL OK` and `weather ... OK`.
+screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
+`no console errors`, `pay checks ... ALL OK` and `weather ... OK`.
 
 Published as a private claude.ai artifact: slug `ac2720e5-d67d-42ac-92e0-ad1fd3f22c36`,
 capabilities `{db:{}, user:{}, downloads:true, ui:{claims:"all"}}`. To update it: build, then
 `publish_files` with `dist/index.html` as `index.html` (slug + base_version from `get_artifact`).
-Saves there go to the viewer's private `data/users/<id>/` subtree (checked in the viewer: save, list, load, notes).
+Saves there go to the viewer's private `data/users/<id>/` subtree (checked in the viewer: new world, save, list,
+quit and load, and a full reload then load, all with no console errors).
 Outside claude.ai the same file saves to IndexedDB (or localStorage).
 
 | Area | Files | State |
@@ -26,6 +28,7 @@ Outside claude.ai the same file saves to IndexedDB (or localStorage).
 | All art (terrain, objects, structures, machines, items, characters, UI icons) | `src/art/*` | done (3079 sprites, about 320 ms) |
 | Engine core: actions, controller, build mode, crafting, player | `src/game/*`, `src/entities/*` | done |
 | UI: title, worlds, settings, panels, HUD, stealth (panic notes page, mute, dim, auto-pause) | `src/ui/*`, `src/main.js` | done |
+| Fonts: Galmuri (text, 12/15/10px only) and Pixelify Sans (logo) | `assets/fonts/`, `tools/build.mjs` | done |
 | Survival (needs, temperature, sleep, campfires) | `src/systems/survival.js` | done |
 | Weather (7 kinds, climates, lightning) | `src/systems/weather.js` | done |
 | Terrain + farming (dig, fill, flood, till, water, plant, fertilize, fish, terraformer) | `src/systems/terrain.js` | done |
@@ -49,9 +52,17 @@ only sleeping got past it); weather sounds asked the wrong hook; the 'danger' mu
 and when hunted; the font's fi/fl ligatures drew as "A" (now off everywhere, `tests/unit/ui.test.mjs`);
 the research panel fits 720 px tall screens (`cls: 'fit'`). Static scans found no other broken
 hook names, cross-system calls or bad item/structure ids. Every panel fits at 1280x720 and 1366x768.
-1. More playtests where bugs are likely: research tiers past mechanization, settlers over several days,
-   trader buy/sell edge cases, terraformer end-to-end with real resources, rover over long distances.
-2. UI polish: panels and dim mode checked; the trader, rover and settler panels are still unchecked at small sizes.
+Done in checkpoint 11: radio lines stack with toasts instead of hiding under them. Text was hard to read on
+1x screens: Pixelify Sans draws C as an O with a one-pixel notch ("Click" read "Olick") and its 13-15px sizes
+fell between pixels. Text now uses Galmuri at the sizes it is drawn for (Galmuri11 12px, Galmuri14 15px for
+titles, Galmuri9 10px for slot numbers); Pixelify Sans stays for the logo and the paused tag. `tests/unit/ui.test.mjs`
+fails on any other font size, on inline font sizes in code, and on letter spacing that is not whole pixels.
+Checked by playing: the Terraformer end to end (radius 4 to 40 in about 10 game minutes, about one bio-gel per
+90 s, the ending opens); two settlers over 3 game days (beds every night, eating, farming); rover drives of
+170 tiles (chunks stay near 40, 60 fps); every panel at 1280x720, 1366x768 and 1.25x density; dim mode.
+1. More playtests where bugs are likely: research tiers past mechanization, trader buy/sell edge cases.
+2. Hover hints still show while driving the rover ("Pick up Tall grass"); the hauler idles when there is
+   nothing to haul; toasts briefly cover panel titles.
 3. Republish the artifact after each batch of fixes (`publish_files`, see above).
 
 ## Working rules
