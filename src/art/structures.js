@@ -4,9 +4,11 @@
 //   [x] built blocks b:* (walls x4, window, fences x2, sandbags, hedge, doors, gate)
 //   [x] basics + furniture, decor + farming, defense + special (except terraformer)
 //   [x] terraformer s:terraformer:0:0..7 (+ :off)
-//   [ ] icons i:<key> for all my structures and built blocks
+//   [x] icons i:<key> for all my structures and built blocks
 //   [ ] preview scenes in tools/scenes/structures.js (house, defense, icons)
-import { registerBlocks, BLOCK_PAINTS } from './struct_blocks.js';
+import { registerBlocks, registerBlockIcons, BLOCK_PAINTS } from './struct_blocks.js';
+import { registerIcons, iconOf } from './struct_icons.js';
+import { STRUCTURES } from '../data/structures.js';
 import { registerFurniture, FURN_PAINT } from './struct_furn.js';
 import { registerDecor, DECOR_PAINT } from './struct_decor.js';
 import { registerDefense, DEF_PAINT, TURRET_TIPS, RADIO_BEACON } from './struct_def.js';
@@ -49,13 +51,18 @@ export const STRUCT_ART_INFO = {
 };
 
 export function register(S) {
-  const add = (key, rot, frame, px, top) => S.add(`s:${key}:${rot}:${frame}`, px, 0, top, STRUCT_PAINT[key] ? { paint: STRUCT_PAINT[key] } : {});
+  const src = new Map();   // key:rot:frame -> Px (kept for icon generation)
+  const add = (key, rot, frame, px, top) => { src.set(`${key}:${rot}:${frame}`, px); S.add(`s:${key}:${rot}:${frame}`, px, 0, top, STRUCT_PAINT[key] ? { paint: STRUCT_PAINT[key] } : {}); };
+  const MINE = new Set(['basics', 'furniture', 'decor', 'farming', 'defense', 'special']);
+  const keys = STRUCTURES.filter((s) => MINE.has(s.cat) || s.key === 'research_terminal').map((s) => s.key);
   const parts = [
     () => registerBlocks(S),
     () => registerFurniture(S, add),
     () => registerDecor(S, add),
     () => registerDefense(S, add),
     () => registerTerraformer(S, add),
+    () => registerIcons(S, src, keys),
+    () => registerBlockIcons(S, iconOf),
   ];
   for (const f of parts) { try { f(); } catch (e) { console.error('[structures] part failed', e && e.stack || e); } }
 }

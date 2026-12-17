@@ -672,3 +672,32 @@ export function registerBlocks(S) {
   for (const o of ['h', 'v']) for (const st of ['closed', 'open']) S.add(`b:gate_wood:${o}:${st}`, gateSprite(o, st === 'open'), 0, 0, { paint: FENCE_PAINT });
 }
 export const BLOCK_PAINTS = { wall_wood: WOOD_PAINT, wall_brick: BRICK_PAINT, wall_metal: METAL_PAINT, wall_concrete: CONC_PAINT, window: WIN_PAINT, fence_wood: FENCE_PAINT, door_wood: DOORS.door_wood.paint, door_metal: DOORS.door_metal.paint, gate_wood: FENCE_PAINT };
+
+// ---------------------------------------------------------------- block icons (i:<key>)
+export function registerBlockIcons(S, iconOf) {
+  // walls: top half of the cap over the full front face, closed at both ends
+  for (const key of Object.keys(WALLS)) {
+    const m = WALLS[key], w = wallSprite(m, 10, 1), p = new Px(16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) p.d[y * 16 + x] = w.d[(y < 8 ? y + 1 : y + 8) * 16 + x];
+    hl(p, 0, 15, 0, K.ink1); vl(p, 0, 0, 15, K.ink1); vl(p, 15, 0, 15, K.ink1);
+    S.add('i:' + key, p, 0, 0, { paint: m.paint });
+  }
+  // window: framed double pane with sill
+  {
+    const p = new Px(16, 16);
+    rect(p, 1, 1, 14, 14, PMI); hl(p, 1, 14, 2, PL); hl(p, 1, 14, 3, PD);
+    glassPane(p, 3, 4, 4, 7, 0); glassPane(p, 9, 4, 4, 7, 0);
+    vl(p, 7, 4, 10, PL); vl(p, 8, 4, 10, PD);
+    hl(p, 0, 15, 11, PL); hl(p, 0, 15, 12, PMI); hl(p, 1, 14, 13, PD); hl(p, 1, 14, 14, PMI);
+    p.outline(K.ink1);
+    S.add('i:window', p, 0, 0, { paint: WIN_PAINT });
+  }
+  // fences: two posts joined by rails
+  const pair = (fn) => { const c = new Px(26, 24); c.blit(fn(2, 0), 0, 0); c.blit(fn(8, 0), 10, 0); return c; };
+  S.add('i:fence_wood', iconOf(pair(fenceWood)), 0, 0, { paint: FENCE_PAINT });
+  S.add('i:fence_metal', iconOf(pair(fenceMetal)), 0, 0);
+  S.add('i:gate_wood', iconOf(gateSprite('h', false)), 0, 0, { paint: FENCE_PAINT });
+  for (const key of Object.keys(DOORS)) S.add('i:' + key, iconOf(doorSprite(key, 'h', false)), 0, 0, { paint: DOORS[key].paint });
+  S.add('i:sandbags', iconOf(sandbags(0, 0)), 0, 0);
+  S.add('i:hedge', iconOf(hedge(0, 1)), 0, 0);
+}
