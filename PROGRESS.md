@@ -39,6 +39,16 @@ Outside claude.ai the same file saves to IndexedDB (or localStorage).
 | Rover vehicle | `src/systems/vehicle.js` | done |
 | claude.ai artifact (cloud save, export through the downloads prompt) | `src/save/storage.js`, `src/main.js` | done |
 
+## In progress: settlement update (asked for in play, 2026-12-17)
+The player asked, and the scheduled task `trig_01AiPHe2GFVbwShRZMsSmivm` (every 2 hours, into this session)
+resumes the work after a usage-limit reset; delete it when everything below is done and reported.
+- [ ] Torches place as a standing torch (returns a torch when picked up); glowcaps plant as the glowing mushroom.
+- [ ] Settlers walk through doors and gates.
+- [ ] Power poles connect to machines (and it shows).
+- [ ] Settler jobs: farmers make and keep their own fields (till, plant, water, harvest, replant), cooks turn
+      crops into meals, and more jobs (woodcutter, miner, crafter, hunter, builder...) so a whole settlement runs.
+- [ ] More NPCs in the world to recruit.
+
 ## Next steps (in order)
 Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
 kill count, wolf cap, crafting while a menu is open, starter rocks, ore look, real notes pages.
