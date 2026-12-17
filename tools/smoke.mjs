@@ -53,6 +53,9 @@ if (steps.includes('menus')) {
   const ttl = await page.title();
   console.log('title while hidden:', ttl);
   await page.keyboard.press('Backquote'); await page.waitForTimeout(300);
+  const held = await page.evaluate(() => [...window.__melimos.game.pauseReasons]);
+  await page.keyboard.press('ShiftLeft'); await page.waitForTimeout(200);   // coming back from the notes page waits for a key
+  console.log('after panic: paused by', JSON.stringify(held), '-> after a key:', JSON.stringify(await page.evaluate(() => [...window.__melimos.game.pauseReasons])));
 }
 if (steps.includes('combat')) {
   const r = await page.evaluate(async () => {
@@ -69,6 +72,54 @@ if (steps.includes('combat')) {
   const r2 = await page.evaluate(() => { const g = window.__melimos.game; return { php: Math.round(g.player.hp), killed: g.stats.killed, mobs: g.world.entities.filter((e) => e.kind === 'mob').map((e) => e.type + ':' + Math.round(e.hp)) }; });
   console.log('after fight', JSON.stringify(r2));
   await shot('09-fight');
+}
+if (steps.includes('factory')) {
+  // A real production line: drill on iron -> belts -> stone smelter -> arm -> crate; a generator powering an
+  // arc smelter through a pole; a research terminal on its backup cell; a sorter splitting a mixed belt.
+  const r = await page.evaluate(async () => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    const X = Math.floor(p.x) + 3, Y = Math.floor(p.y) - 6;
+    for (let y = Y - 1; y < Y + 14; y++) for (let x = X - 1; x < X + 16; x++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setObj(x, y, 0); w.set('block', x, y, 0); }
+    for (let y = Y; y < Y + 2; y++) for (let x = X; x < X + 2; x++) w.setOre(x, y, 1, 50);
+    const drill = w.addStructure('burner_drill', X, Y, 0); drill.fuel.add('coal', 10);
+    const belts = [0, 1, 2].map((i) => w.addStructure('conveyor', X + 2 + i, Y, 0));
+    const sm = w.addStructure('smelter', X + 5, Y, 0); sm.fuel.add('coal', 10);
+    w.addStructure('arm', X + 7, Y, 0);
+    const crate = w.addStructure('crate_small', X + 8, Y, 0);
+    const gen = w.addStructure('burner_generator', X, Y + 4, 0); gen.fuel.add('coal', 10);
+    w.addStructure('power_pole', X + 3, Y + 4, 0);
+    w.addStructure('power_pole', X + 9, Y + 4, 0);
+    const es = w.addStructure('electric_smelter', X + 5, Y + 4, 0); es.ins.add('copper_ore', 10);
+    const lab = w.addStructure('research_terminal', X, Y + 8, 0); lab.ins.add('data_red', 6);
+    g.sys.research.choose('mechanization');
+    // sorter: a crate of mixed ore -> arm -> belt -> sorter (iron straight on, the rest to the sides)
+    const src = w.addStructure('crate_small', X + 10, Y + 8, 0); src.inv.add('iron_ore', 6); src.inv.add('stone', 6);
+    w.addStructure('arm', X + 11, Y + 8, 0); w.addStructure('conveyor', X + 12, Y + 8, 0);
+    const sorter = w.addStructure('filter_splitter', X + 13, Y + 8, 0); sorter.st.filter = 'iron_ore';
+    const straight = w.addStructure('crate_small', X + 14, Y + 8, 0), up = w.addStructure('crate_small', X + 13, Y + 7, 0), down = w.addStructure('crate_small', X + 13, Y + 9, 0);
+    p.x = X + 6.5; p.y = Y + 6.5;
+    g.timeScale = 8;
+    await new Promise((res) => setTimeout(res, 7000));
+    g.timeScale = 1;
+    const f = g.sys.factory;
+    return {
+      drill: [drill.working, drill.outs.count('iron_ore'), w.get('oreAmt', X, Y), Math.round(drill.st.burn || 0)],
+      belts: belts.map((b) => (b.st.items || []).length + ':' + b.shape),
+      smelter: [sm.working, sm.ins.count('iron_ore'), sm.outs.count('iron_plate'), Math.round(sm.st.burn || 0)],
+      crate: crate.inv.count('iron_plate'),
+      gen: [gen.working, Math.round(gen.st.burn || 0), gen.fuel.count('coal')],
+      arcSmelter: [es.powered, +es.power.toFixed(2), es.outs.count('copper_plate'), es.ins.count('copper_ore')],
+      nets: f.nets.map((n) => [Math.round(n.prod), Math.round(n.demand), +n.sat.toFixed(2), n.nodes.length, n.consumers.length]), wires: f.wires.length,
+      lab: [lab.working, lab.st.unit, +(lab.st.t || 0).toFixed(1), JSON.stringify(g.sys.research.done), lab.ins.count('data_red')],
+      sorter: { straight: straight.inv.count('iron_ore') + '+' + straight.inv.count('stone'), up: up.inv.count('stone') + up.inv.count('iron_ore'), down: down.inv.count('stone') + down.inv.count('iron_ore'), left: src.inv.count('iron_ore') + src.inv.count('stone') },
+    };
+  });
+  console.log('factory', JSON.stringify(r));
+  await page.waitForTimeout(400);
+  await shot('10-factory');
+  await page.keyboard.press('KeyT'); await page.waitForTimeout(350);
+  await shot('11-research');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 }
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);

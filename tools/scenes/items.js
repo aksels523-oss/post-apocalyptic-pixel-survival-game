@@ -99,6 +99,21 @@ export default {
       S.draw(g, 'i:' + it.id, x, y + c - 1);
     });
   },
+  // review: icon on dark + mini on grey, side by side (one compact sheet for critique)
+  review() {
+    const its = itemList();
+    const cols = O.cols || 10, cw = 28, ch = 18;
+    const W = cols * cw + 2, H = Math.ceil(its.length / cols) * ch + 2;
+    const g = canvas(W, H);
+    g.fillStyle = '#1d1620'; g.fillRect(0, 0, W, H);
+    its.forEach((it, i) => {
+      const x = 2 + (i % cols) * cw, y = 2 + Math.floor(i / cols) * ch;
+      g.fillStyle = '#2b2230'; g.fillRect(x, y, 16, 16);
+      S.draw(g, 'i:' + it.id, x, y);
+      g.fillStyle = '#6d7787'; g.fillRect(x + 17, y + 4, 8, 8);
+      S.draw(g, 'im:' + it.id, x + 17, y + 4);
+    });
+  },
   mgrid() {
     const its = itemList();
     const cols = O.cols || 16, c = 10;

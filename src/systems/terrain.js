@@ -26,7 +26,7 @@ class Terrain {
     for (const s of game.world.structs.values()) this._track(s);
     const add = (s) => this._track(s);
     this._un = [game.events.on('structAdded', add), game.events.on('structLoaded', add), game.events.on('structRemoved', (s) => this.greeners.delete(s))];
-    if (!game._terrainActions) { game._terrainActions = true; this._registerActions(game); }
+    this._registerActions(game);   // replaces handlers by id: closures must point at this (live) instance
   }
   stop() { for (const u of this._un || []) u(); this.fishing = null; }
   save() { return { dry: this.lastDryDay }; }

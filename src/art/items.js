@@ -4,21 +4,23 @@
 // Placeables get an `im:` mini reduced from their `i:` icon (registered earlier by other modules).
 //
 // TODO (items agent):
-//   [x] res (item_res.js)
-//   [ ] inter (item_inter.js)
-//   [ ] food + seeds (item_food.js)
-//   [ ] tools, weapons, ammo (item_gear.js)
-//   [ ] wear, mods, data, med, misc (item_wear.js)
-//   [ ] polish pass: hand-tuned minis for unclear auto-reduced ones
+//   [x] res (item_res.js)   [x] inter (item_inter.js)   [x] food + seeds (item_food.js)
+//   [x] tools (item_gear.js)   [x] weapons + ammo (item_weap.js)
+//   [x] wear: hats, helmets, goggles, visor, body, boots, packs, lights (item_wear.js)
+//   [x] rest: mods, data disks, bandage, medkit, scrip, blueprint (item_misc.js)
+//   [x] preview sheet: out/items-gear-review.png (all 132 items have i: + im:)
+//   [ ] optional polish: hand-tuned minis for auto-reduced inter/food + watering_can, fishing_rod
 import { ITEMS } from '../data/items.js';
 import { makeItem, miniFromEntry } from './item_lib.js';
 import { RES } from './item_res.js';
 import { INTER } from './item_inter.js';
 import { FOOD } from './item_food.js';
 import { GEAR } from './item_gear.js';
+import { WEAP } from './item_weap.js';
 import { WEAR } from './item_wear.js';
+import { MISC } from './item_misc.js';
 
-export const ITEM_DEFS = Object.assign({}, RES, INTER, FOOD, GEAR, WEAR);
+export const ITEM_DEFS = Object.assign({}, RES, INTER, FOOD, GEAR, WEAP, WEAR, MISC);
 
 export function register(S) {
   for (const id of Object.keys(ITEM_DEFS)) {

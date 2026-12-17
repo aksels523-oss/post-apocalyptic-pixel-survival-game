@@ -400,7 +400,7 @@ class Creatures {
       game.events.on('noise', (x, y, amt) => this._noise(x, y, amt)),
       game.events.on('hurt', (t, dmg, src) => { if (t === game.player && src && src.kind === 'mob' && src.def.team === 'wild') src.angry = Math.max(src.angry, 6); }),
     ];
-    if (!game._creatureActions) { game._creatureActions = true; this._actions(game); }
+    this._actions(game);   // replaces handlers by id: closures must point at this (live) instance
   }
   stop() { for (const u of this._un || []) u(); this.pets = []; }
   save() { return { pets: this.pets.filter((p) => !p.removed).map((p) => p.toJSON()), raid: this.raid }; }
