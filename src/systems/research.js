@@ -3,6 +3,7 @@
 import { registerSystem } from '../game/game.js';
 import { RESEARCH, RESEARCH_BY } from '../data/research.js';
 import { RECIPES } from '../data/recipes.js';
+import { ITEM } from '../data/items.js';
 import { S } from '../art/core.js';
 import { h, icon, button, itemName } from '../ui/ui.js';
 import { watch, quickMoveFactory } from '../ui/panels.js';
@@ -212,7 +213,7 @@ class Research {
           h('p', { class: 'dim', style: { margin: '0 0 4px' } }, s.def.desc || ''), status, h('div', { class: 'bigbar' }, fill),
           h('div', { class: 'row' }, button('Choose research', () => { g.openMenu('research'); }, { cls: 'small', key: 'T' })),
           h('h3', null, 'Data disks'), ui.grid(s.ins, 0, s.ins.size, { quickMove: quickMoveFactory(g) }, 6),
-          h('div', { class: 'sep' }), h('h3', null, 'Your bag'), ui.grid(p.inv, 0, p.inv.size, { quickMove: quickMoveFactory(g, s.ins) }, 10));
+          h('div', { class: 'sep' }), h('h3', null, 'Your bag'), ui.grid(p.inv, 0, p.inv.size, { quickMove: quickMoveFactory(g, (id) => (ITEM[id] && ITEM[id].research ? s.ins : null)) }, 10));
       },
       update: () => upd(),
     };

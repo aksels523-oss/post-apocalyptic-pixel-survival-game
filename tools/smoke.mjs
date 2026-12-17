@@ -197,10 +197,44 @@ if (steps.includes('start')) {
   // The first minutes with only clicks and keys, on a fresh world with the basic kit: chop a tree and break
   // rocks by hand, pick grass for fiber, craft a stone axe in the craft menu (C), then build a campfire from
   // the build menu (B). Reports how long each part took in real seconds.
+  // After other steps the spot is an outpost with its trees gone: walk on to untouched land first, with
+  // trees and rocks in view (the player keeps their bag).
+  const moved = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, x0 = Math.floor(p.x), y0 = Math.floor(p.y);
+    const built = (x, y, r) => { for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++) if (w.structAt(xx, yy)) return true; return false; };
+    if (!built(x0, y0, 24)) return null;
+    // things in the part of the screen the HUD leaves clear, as the gathering below looks for them
+    // (screen position with the camera centred on the player at x, y: the camera itself only moves on its next update)
+    const k = g.camera.scale / g.camera.dpr;
+    const seen = (x, y, tx, ty) => { const sx = innerWidth / 2 + (tx - x) * 16 * k, sy = innerHeight / 2 + ((ty - y) * 16 + 6) * k; return sx > 240 && sx < innerWidth - 170 && sy > 60 && sy < innerHeight - 110; };
+    const count = (x, y, ids) => { let n = 0; for (let yy = y - 11; yy <= y + 11; yy++) for (let xx = x - 18; xx <= x + 18; xx++) if (ids.includes(w.obj(xx, yy)) && seen(x, y, xx, yy)) n++; return n; };
+    // the spot with the most trees and rocks in view (and some grass), 60 to 300 tiles away
+    // (8 stone takes 3 or 4 rocks, 8 wood 2 trees)
+    const score = (x, y) => Math.min(count(x, y, [1, 2, 3, 4]), 3) + Math.min(count(x, y, [12, 13]), 6) + (count(x, y, [10, 9, 22]) >= 3 ? 1 : 0);
+    let best = null, bs = -1;
+    for (let d = 60; d <= 300; d += 30) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = x0 + dx * d, y = y0 + dy * d;
+      for (let cy = (y >> 5) - 1; cy <= (y >> 5) + 1; cy++) for (let cx = (x >> 5) - 1; cx <= (x >> 5) + 1; cx++) w.getChunk(cx, cy);   // 32-tile chunks
+      if (w.isWater(x, y) || w.isSolid(x, y) || w.obj(x, y) || built(x, y, 20)) continue;
+      const sc = score(x, y);
+      if (sc > bs) { bs = sc; best = [x, y]; }
+      if (sc >= 10) break;
+    }
+    if (!best) return 'none';
+    p.x = best[0] + 0.5; p.y = best[1] + 0.5; g.camera.follow(p.x, p.y, 0, true);
+    return { at: best, score: bs };
+  });
+  if (moved) { console.log('start: moved to fresh land at', JSON.stringify(moved)); await page.waitForTimeout(600); }
   const hostiles0 = await ev(() => { const g = window.__melimos.game, w = g.world, p = g.player; for (const e of w.entities) if (e.kind === 'mob') e.removed = true; w.t = (9 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; p.invulnerable = true; const h = g.difficulty.hostiles; g.difficulty.hostiles = false; return h; });
   const find = (ids, not = []) => ev(([ids, not]) => {
     const g = window.__melimos.game, w = g.world, p = g.player; let best = null, bd = 1e9;
-    for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) { const tx = Math.floor(p.x) + x, ty = Math.floor(p.y) + y; if (ids.includes(w.obj(tx, ty)) && !not.includes(tx + ',' + ty)) { const d = Math.hypot(x, y); if (d < bd) { bd = d; best = [tx, ty]; } } }
+    // skip spots where something stands (earlier steps park a rover and bring settlers and a trader):
+    // a click there opens that thing's window instead
+    const busy = (tx, ty) => w.entities.some((e) => e !== p && !e.removed && Math.abs(e.x - tx - 0.5) < 1.6 && Math.abs(e.y - ty - 0.5) < 2.2);
+    // and spots off screen or under the HUD (stats, buttons, hotbar): a click there never reaches the world
+    const c = g.camera, W = innerWidth, H = innerHeight;
+    const seen = (tx, ty) => { const sx = ((tx + 0.5) * 16 - c.left) * c.scale / c.dpr, sy = ((ty + 0.5) * 16 - c.top) * c.scale / c.dpr; return sx > 240 && sx < W - 170 && sy > 60 && sy < H - 110; };
+    for (let y = -11; y <= 11; y++) for (let x = -18; x <= 18; x++) { const tx = Math.floor(p.x) + x, ty = Math.floor(p.y) + y; if (ids.includes(w.obj(tx, ty)) && !not.includes(tx + ',' + ty) && !busy(tx, ty) && seen(tx, ty)) { const d = Math.hypot(x, y); if (d < bd) { bd = d; best = [tx, ty]; } } }
     return best;
   }, [ids, not]);
   const count = (id) => ev((id) => window.__melimos.game.player.inv.count(id), id);
@@ -209,20 +243,24 @@ if (steps.includes('start')) {
     for (let k = 0; k < max && (await count(item)) < want; k++) {
       const at = await find(ids, done); if (!at) break;
       await hold(null); await clickTile(at[0], at[1], 300);
-      for (let i = 0; i < 80 && (await ev(([x, y]) => window.__melimos.game.world.obj(x, y), at)); i++) await page.waitForTimeout(250);
+      if (await ev(() => window.__melimos.game.ui.modal)) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
+      for (let i = 0; i < 160 && (await ev(([x, y]) => window.__melimos.game.world.obj(x, y), at)); i++) await page.waitForTimeout(250);   // an oak by hand takes about 25 s
       done.push(at[0] + ',' + at[1]);
       await page.waitForTimeout(1200);  // drops fly out and get picked up
     }
     return { [item]: await count(item), s: Math.round((Date.now() - t0) / 1000), n: done.length };
   };
-  const wood = await gatherAll([1, 2, 3, 4, 5, 7, 8, 21, 31], 8, 'wood');
-  const stone = await gatherAll([12, 13], 8, 'stone', 5);
+  // trees only (oak, pine, dead, birch): a click on a berry bush or an apple tree picks its fruit instead,
+  // and shrubs, spineweed and cacti give little or no wood
+  const wood = await gatherAll([1, 2, 3, 4], 8, 'wood');
+  const stone = await gatherAll([12, 13], 8, 'stone', 7);
   const fiber = await gatherAll([10, 9, 22], 3, 'fiber', 6);
   await shot('23-gathered');
   await page.keyboard.press('KeyC'); await page.waitForTimeout(400);
   await page.locator('.panel input.text').first().fill('stone axe'); await page.waitForTimeout(300);
   await shot('24-craft');
-  await page.locator('.panel .card:not(.off) .btn.small').first().click();
+  if (await page.locator('.panel .card:not(.off) .btn.small').count()) await page.locator('.panel .card:not(.off) .btn.small').first().click();
+  else console.log('START FAIL: cannot craft a stone axe', JSON.stringify({ wood, stone, fiber }));
   for (let i = 0; i < 12 && !(await count('axe_stone')); i++) await page.waitForTimeout(250);
   const axe = await count('axe_stone');
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
@@ -444,6 +482,81 @@ if (steps.includes('pay')) {
   };
   console.log('pay', JSON.stringify({ ranged, rover, paper, green, turret: tur }));
   console.log('pay checks', JSON.stringify(ok), Object.values(ok).every(Boolean) ? 'ALL OK' : 'PAY FAIL');
+}
+if (steps.includes('fuel')) {
+  // Fuel through the windows with the real mouse: a campfire (its "Add 5 wood" button, its empty
+  // slot, lighting), a smelter (shift-click sends coal to the fuel and ore to the input, bread
+  // nowhere), a gun turret (only bullets go in) and the rover's fuel button.
+  // Prints `fuel checks ... ALL OK` or `FUEL FAIL`.
+  const fu = {};
+  const spot = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, V = g.sys.vehicles;
+    g.ui.closeAll(); p.invulnerable = true; if (V.riding) V.getOut();
+    w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    const clear = (x0, y0) => { for (let x = x0; x < x0 + 12; x++) for (let y = y0; y < y0 + 7; y++) if (w.isWater(x, y) || w.block(x, y) || w.structAt(x, y)) return false; return true; };
+    for (let r = 0; r < 24; r += 3) for (let a = 0; a < 8; a++) {
+      const x0 = Math.floor(p.x) + Math.round(Math.cos(a * Math.PI / 4) * r), y0 = Math.floor(p.y) - 3 + Math.round(Math.sin(a * Math.PI / 4) * r);
+      if (!clear(x0, y0)) continue;
+      for (let x = x0; x < x0 + 12; x++) for (let y = y0; y < y0 + 7; y++) w.setObj(x, y, 0);
+      p.x = x0 + 1.5; p.y = y0 + 3.5; g.camera.follow(p.x, p.y, 0, true);
+      for (let i = 0; i < p.inv.size; i++) p.inv.slots[i] = null;
+      p.inv.changed();
+      g.giveItem('wood', 12); g.giveItem('coal', 4); g.giveItem('iron_ore', 3); g.giveItem('bread', 2); g.giveItem('bullet', 30);
+      const fire = w.addStructure('campfire', x0 + 4, y0 + 3, 0);
+      return { x0, y0, fire: [fire.x, fire.y] };
+    }
+    return null;
+  });
+  if (!spot) console.log('fuel checks FUEL FAIL: no clear spot');
+  else {
+    await page.waitForTimeout(400);
+    const fire = () => ev(([x, y]) => { const g = window.__melimos.game, s = g.world.structAt(x, y); return { lit: !!s.working && s.st.burn > 0, inFire: s.fuel.count('wood'), bag: g.player.inv.count('wood') }; }, spot.fire);
+    await clickTile(spot.fire[0], spot.fire[1], 1500);   // walk over; the click opens its window
+    fu.opened = (await ev(() => { const t = document.querySelector('.panel .panel-title'); return t ? t.textContent : ''; })) === 'Campfire';
+    fu.label = (await page.locator('.panel button.primary', { hasText: 'Add' }).first().textContent()).trim();
+    await shot('30-campfire-window');
+    await page.locator('.panel button.primary', { hasText: 'Add' }).first().click(); await page.waitForTimeout(200);
+    const a = await fire();
+    fu.status = await ev(() => [...document.querySelectorAll('.panel .dim')].map((e) => e.textContent).find((t) => /Burning|Out\./.test(t)) || '');
+    fu.button = a.lit && a.inFire === 4 && a.bag === 7 && /^Burning/.test(fu.status);
+    const slot = page.locator('.panel .slot').first();
+    await slot.click({ modifiers: ['Shift'] }); await page.waitForTimeout(150);    // the wood goes back to the bag
+    const b = await fire();
+    await slot.click(); await page.waitForTimeout(150);                            // an empty fuel slot: adds fuel
+    const c = await fire();
+    fu.slot = b.inFire === 0 && b.bag === 11 && c.inFire === 5 && c.bag === 6 && c.lit;
+    await shot('31-campfire-lit');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    const shiftBag = async (id) => {
+      const i = await ev((id) => window.__melimos.game.player.inv.find(id), id);
+      if (i < 0) return false;
+      await page.locator('.panel .grid').last().locator('.slot').nth(i).click({ modifiers: ['Shift'] }); await page.waitForTimeout(150);
+      return true;
+    };
+    const sm = await ev(([x0, y0]) => { const g = window.__melimos.game, s = g.world.addStructure('smelter', x0 + 7, y0 + 1, 0); g.openStruct(s); return [s.x, s.y]; }, [spot.x0, spot.y0]);
+    await page.waitForTimeout(300);
+    await shiftBag('coal'); await shiftBag('iron_ore'); await shiftBag('bread');
+    const d = await ev(([x, y]) => { const g = window.__melimos.game, s = g.world.structAt(x, y), p = g.player; return { fuel: s.fuel.count('coal'), insCoal: s.ins.count('coal'), ore: s.ins.count('iron_ore'), bread: s.ins.count('bread'), bagBread: p.inv.count('bread') }; }, sm);
+    fu.smelter = d.fuel === 4 && d.insCoal === 0 && d.ore === 3 && d.bread === 0 && d.bagBread === 2;
+    await shot('32-smelter-window');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    const tu = await ev(([x0, y0]) => { const g = window.__melimos.game, s = g.world.addStructure('turret_gun', x0 + 10, y0 + 5, 0); g.openStruct(s); return [s.x, s.y]; }, [spot.x0, spot.y0]);
+    await page.waitForTimeout(300);
+    await shiftBag('wood'); await shiftBag('bullet');
+    const e2 = await ev(([x, y]) => { const g = window.__melimos.game, s = g.world.structAt(x, y); return { bullets: s.ins.count('bullet'), wood: s.ins.count('wood'), bag: g.player.inv.count('wood') }; }, tu);
+    fu.turret = e2.bullets === 30 && e2.wood === 0 && e2.bag === 6;
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    await ev(([x0, y0]) => { const g = window.__melimos.game, w = g.world, V = g.sys.vehicles; const v = w.entityFactory({ t: 'rover', x: x0 + 2.5, y: y0 + 5.5 }); w.addEntity(v); V.rovers.push(v); g.ui.open(V.panel(v)); }, [spot.x0, spot.y0]);
+    await page.waitForTimeout(300);
+    await page.locator('.panel button.primary', { hasText: 'Add' }).first().click(); await page.waitForTimeout(200);
+    const r = await ev(() => { const g = window.__melimos.game, V = g.sys.vehicles, v = V.rovers[V.rovers.length - 1]; return { fuel: v.fuel.count('wood'), bag: g.player.inv.count('wood'), text: document.querySelector('.panel') ? document.querySelector('.panel').textContent.includes('tiles of driving') : false }; });
+    fu.rover = r.fuel === 5 && r.bag === 1 && r.text;
+    await shot('33-rover-fuel');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    const ok = Object.values(fu).filter((v) => typeof v === 'boolean');
+    console.log('fuel checks', JSON.stringify(fu), ok.every(Boolean) ? 'ALL OK' : 'FUEL FAIL');
+  }
 }
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the

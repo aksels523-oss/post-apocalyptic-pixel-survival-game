@@ -7,7 +7,7 @@ import { Entity } from '../entities/entity.js';
 import { Inventory } from '../game/inventory.js';
 import { ITEM, isFuel } from '../data/items.js';
 import { h, button } from '../ui/ui.js';
-import { watch, quickMoveFactory } from '../ui/panels.js';
+import { watch, quickMoveFactory, fuelRow } from '../ui/panels.js';
 
 const DIRN = ['right', 'down', 'left', 'up'];
 const FAST = 2.6;          // speed multiplier while driving with fuel
@@ -134,11 +134,13 @@ class Vehicles {
               v.removed = true; g.giveItem('rover', 1); ui.close('rover');
             }, { cls: 'small' }),
             h('span', { class: 'dim' }, fuelTxt)),
-          h('h3', null, 'Fuel'), ui.grid(v.fuel, 0, v.fuel.size, { quickMove: quickMoveFactory(g) }, 6),
+          h('h3', null, 'Fuel'), (fuel = fuelRow(g, v.fuel, { after: () => panel.refresh() })).el,
           h('h3', null, 'Trunk'), ui.grid(v.trunk, 0, v.trunk.size, { quickMove: quickMoveFactory(g) }, 12),
           h('div', { class: 'sep' }), h('h3', null, 'Your bag'), ui.grid(p.inv, 0, p.inv.size, { quickMove: quickMoveFactory(g, v.trunk) }, 10));
       },
     };
+    let fuel = null;
+    panel.update = () => { if (fuel) fuel.refresh(); };
     watch(ui, panel, [v.fuel, v.trunk, p.inv]);
     return panel;
   }

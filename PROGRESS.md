@@ -9,11 +9,11 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 11: clear text in Galmuri; artifact version 1797535637-3ebd)
+## Status (checkpoint 12: fuel buttons; artifact version 1797535637-3ebd, update pending)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,weather` (Playwright;
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,weather` (Playwright;
 screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
-`no console errors`, `pay checks ... ALL OK` and `weather ... OK`.
+`no console errors`, `pay checks ... ALL OK`, `fuel checks ... ALL OK` and `weather ... OK`.
 
 Published as a private claude.ai artifact: slug `ac2720e5-d67d-42ac-92e0-ad1fd3f22c36`,
 capabilities `{db:{}, user:{}, downloads:true, ui:{claims:"all"}}`. To update it: build, then
@@ -60,6 +60,14 @@ fails on any other font size, on inline font sizes in code, and on letter spacin
 Checked by playing: the Terraformer end to end (radius 4 to 40 in about 10 game minutes, about one bio-gel per
 90 s, the ending opens); two settlers over 3 game days (beds every night, eating, farming); rover drives of
 170 tiles (chunks stay near 40, 60 fps); every panel at 1280x720, 1366x768 and 1.25x density; dim mode.
+Done in checkpoint 12 (reported by the player: "I can't add fuel to a campfire even with wood"): the campfire's
+window showed its fuel slot but not the bag, and the hotbar sits under the window, so nothing could go in.
+Every fuel slot (campfire, rover, smelter, burner drill, generator) now has an "Add 5 wood" button
+(`src/game/fuel.js`: wood, then coal, planks, fibre; never fuel cells or crude oil), clicking an empty fuel
+slot adds fuel, and a campfire lights as soon as it has fuel. Shift-click from the bag now goes where the item
+is used (`factory.slotFor`): before, coal went into a smelter's ore slot and blocked it, and any item went into
+turrets, bloom emitters and the Terraformer. The world hover hint no longer stays over a window opened by
+walking to something. `--steps=fuel` clicks through all of it; `tests/unit/fuel.test.mjs`.
 1. More playtests where bugs are likely: research tiers past mechanization, trader buy/sell edge cases.
 2. Hover hints still show while driving the rover ("Pick up Tall grass"); the hauler idles when there is
    nothing to haul; toasts briefly cover panel titles.

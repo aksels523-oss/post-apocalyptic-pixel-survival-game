@@ -207,6 +207,7 @@ export class UI {
   showTip(anchor, html) { this._tipFor = anchor; this.tip.innerHTML = html; this.tip.classList.remove('hidden'); this._placeFloaters(); }
   hideTip(anchor = null) { if (anchor && this._tipFor !== anchor) return; this._tipFor = null; this.tip.classList.add('hidden'); }
   setHint(html) {
+    if (this.modal) html = null;   // the world hint never shows over a window (one can open mid-frame, after the hover was read)
     if (html === this._hintHtml) return;
     this._hintHtml = html;
     if (!html) { this.hint.classList.add('hidden'); return; }

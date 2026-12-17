@@ -8,7 +8,7 @@ import { ORE_BY_ID } from '../data/ores.js';
 import { DIRS } from '../config.js';
 import { S } from '../art/core.js';
 import { h, icon, button, itemName } from '../ui/ui.js';
-import { watch, quickMoveFactory } from '../ui/panels.js';
+import { watch, quickMoveFactory, fuelRow } from '../ui/panels.js';
 import { ARM_CLAW, WIRE } from '../art/machines.js';
 
 const SPACING = 0.5;          // min distance between items on one belt tile
@@ -107,6 +107,29 @@ class Factory {
       return false;
     }
     return false;
+  }
+  // True when a recipe this machine can run takes id: its chosen recipe for machines that pick one,
+  // or any of its recipes while none is chosen yet.
+  usesInput(s, id) {
+    const d = s.def;
+    if (d.kind !== 'machine') return false;
+    const r = d.recipeSelect ? RECIPE[s.st.recipe] : null;
+    return r ? needOf(r, id) > 0 : this.groupRecipes(d.group).some((g) => needOf(g, id) > 0);
+  }
+  // Where an item from the player's bag goes when shift-clicked in a structure's window: the same
+  // rules as insertInto (fuel to fuel, recipe inputs to the input, ammo to turrets...) but without
+  // the caps that stop belts flooding a machine. null when it does not belong there.
+  slotFor(s, id) {
+    if (!s || !ITEM[id]) return null;
+    const d = s.def, k = d.kind;
+    if (k === 'machine') return s.ins && this.usesInput(s, id) ? s.ins : s.fuel && isFuel(id) ? s.fuel : null;
+    if (s.inv) return s.inv;
+    if (k === 'turret') return d.ammo === id ? s.ins : null;
+    if (k === 'lab') return ITEM[id].research ? s.ins : null;
+    if (k === 'bloomer') return id === 'fertilizer' ? s.ins : null;
+    if (k === 'terraformer') return id === 'bio_gel' ? s.ins : null;
+    if (s.fuel && isFuel(id)) return s.fuel;
+    return null;
   }
   // Put one item into a structure (machines, storage, fuel boxes, turrets, labs...). Returns true if it fit.
   insertInto(s, id) {
@@ -519,15 +542,17 @@ class Factory {
           button('Clear', () => { s.st.filter = null; panel.refresh(); }, { cls: 'small' })));
       }
       const bag = quickMoveFactory(g);
-      const into = s.ins || s.fuel || s.inv;
-      if (s.fuel) parts.push(h('h3', null, 'Fuel'), ui.grid(s.fuel, 0, s.fuel.size, { quickMove: bag }, 6));
+      const into = s.ins || s.fuel || s.inv ? (id) => self.slotFor(s, id) : null;
+      fuel = s.fuel ? fuelRow(g, s.fuel) : null;
+      if (fuel) parts.push(h('h3', null, 'Fuel'), fuel.el);
       if (s.ins) parts.push(h('h3', null, 'Input'), ui.grid(s.ins, 0, s.ins.size, { quickMove: bag }, 6));
       if (s.outs) parts.push(h('h3', null, 'Output'), ui.grid(s.outs, 0, s.outs.size, { quickMove: bag }, 6));
       if (s.ins || s.fuel || s.outs) parts.push(h('div', { class: 'sep' }), h('h3', null, 'Your bag'), ui.grid(p.inv, 0, p.inv.size, { quickMove: into ? quickMoveFactory(g, into) : null }, 10));
       upd();
       return h('div', { class: 'col' }, ...parts);
     };
-    const panel = { id: 'machine', title: s.name || d.name, icon: 'ui:settings', wide: !!(s.ins || s.outs || s.fuel || d.recipeSelect), build: body, update: () => upd() };
+    let fuel = null;
+    const panel = { id: 'machine', title: s.name || d.name, icon: 'ui:settings', wide: !!(s.ins || s.outs || s.fuel || d.recipeSelect), build: body, update: () => { upd(); if (fuel) fuel.refresh(); } };
     watch(ui, panel, [s.fuel, s.ins, s.outs, p.inv]);
     return panel;
   }

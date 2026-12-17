@@ -12,6 +12,7 @@ import { HOTBAR } from '../entities/player.js';
 import { humanKey } from '../entities/player.js';
 import { handRecipesFor, HAND_RECIPES } from '../game/crafting.js';
 import { placeInfo } from '../game/build.js';
+import { fuelToAdd, addFuel, hasFuel } from '../game/fuel.js';
 
 const STATION_NAMES = { hand: 'by hand', workbench: 'Workbench', anvil: 'Anvil', loom: 'Loom', tinker: 'Tinker bench', kitchen: 'Kitchen stove', fire: 'Campfire' };
 const GEAR_ICONS = { head: 'ui:armor', body: 'ui:armor', feet: 'ui:armor', back: 'ui:bag', light: 'ui:fire' };
@@ -42,13 +43,19 @@ function charPreview(look, dir = 'down', scale = 4) {
 }
 
 // Move a slot to the best place (shift-click): gear <-> bag, bag <-> hotbar, or into `other`.
+// other: an inventory, or a function (item id) -> the inventory that item goes to, or null when
+// it goes nowhere there (coal goes to a smelter's fuel, ore to its input, stone to neither).
 export function quickMoveFactory(game, other = null) {
   return (inv, i) => {
     const p = game.player, s = inv.slots[i];
     if (!s) return;
     const d = ITEM[s.id];
     if (inv === p.inv) {
-      if (other) { const left = other.add(s.id, s.n, s.d); inv.set(i, left > 0 ? { ...s, n: left } : null); return; }
+      if (other) {
+        const to = typeof other === 'function' ? other(s.id) : other;
+        if (!to || !to.accepts(s.id)) { game.toast(`${itemName(s.id)} doesn't go in there.`, { kind: 'bad', time: 2 }); return; }
+        const left = to.add(s.id, s.n, s.d); inv.set(i, left > 0 ? { ...s, n: left } : null); return;
+      }
       if (d && d.wear) { const gi = EQUIP_SLOTS.indexOf(d.wear.slot); const cur = p.gear.slots[gi]; p.gear.set(gi, { ...s, n: 1 }); if (s.n > 1) inv.set(i, { ...s, n: s.n - 1 }); else inv.set(i, cur || null); return; }
       // hotbar <-> bag
       const [from, to] = i < HOTBAR ? [HOTBAR, inv.size] : [0, HOTBAR];
@@ -62,6 +69,43 @@ export function quickMoveFactory(game, other = null) {
     const left = p.inv.add(s.id, s.n, s.d);
     inv.set(i, left > 0 ? { ...s, n: left } : null);
   };
+}
+
+// Fuel slots with an "Add 5 wood" button; clicking an empty fuel slot adds fuel too. Returns
+// { el, refresh }: call refresh() from the panel's update so the button follows the bag.
+// opts.after(moved): runs after fuel goes in (a campfire lights at once). opts.extra: more row items.
+export function fuelRow(game, fuel, opts = {}) {
+  const ui = game.ui, bag = () => game.player.inv, most = opts.most || 5;
+  const btn = h('button', { class: 'btn small primary' });
+  // why nothing can go in: no fuel at all, more of what fills the slots is needed, or they are full
+  const why = () => {
+    if (!hasFuel(bag(), fuel)) return 'No fuel in your bag';
+    const cur = fuel.slots.find((sl) => sl && bag().count(sl.id) === 0);
+    return fuel.freeSlots() === 0 && cur && !fuel.slots.some((sl) => sl && bag().count(sl.id) > 0) ? `No more ${itemName(cur.id).toLowerCase()} in your bag` : 'Fuel slot full';
+  };
+  const refresh = () => {
+    const f = fuelToAdd(bag(), fuel, most);
+    const key = f ? f.id + ':' + f.n : why();
+    if (btn._key === key) return;
+    btn._key = key; btn.disabled = !f;
+    btn.replaceChildren(...(f ? [icon(itemIconKey(f.id), 1), h('span', null, `Add ${f.n} ${itemName(f.id).toLowerCase()}`)] : [h('span', null, key)]));
+    btn.title = f ? 'Moves fuel from your bag. Wood first, then coal, planks and plant fibre.' : 'Wood, coal, planks and plant fibre burn. A slot holds one kind.';
+  };
+  const add = () => {
+    const moved = addFuel(bag(), fuel, most);
+    if (!moved) { const w = why(); game.toast(w === 'No fuel in your bag' ? 'You have no fuel. Wood, coal, planks and plant fibre burn.' : w + '.', { kind: 'bad', time: 2.5 }); game.sfx('ui_deny'); return; }
+    game.sfx('ui_click');
+    if (opts.after) opts.after(moved);
+    ui.refreshSlots(); refresh();
+  };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); add(); });
+  const ctx = {
+    quickMove: quickMoveFactory(game), placeholder: itemIconKey('wood'), emptyTip: 'Fuel goes here. Click to add some from your bag.',
+    onClick: (inv, i, e) => { if (!ui.hand && !inv.slots[i]) add(); else ui.clickSlot(inv, i, e, ctx); },
+  };
+  refresh();
+  const el = h('div', { class: 'row', style: { alignItems: 'center', gap: '10px' } }, ui.grid(fuel, 0, fuel.size, ctx, fuel.size), btn, ...(opts.extra || []));
+  return { el, refresh };
 }
 
 // ------------------------------------------------------------------ inventory
@@ -247,15 +291,18 @@ export function machinePanel(game, s) {
     build: () => {
       const toBag = quickMoveFactory(game);
       const parts = [];
+      fuel = s.fuel ? fuelRow(game, s.fuel) : null;
       if (s.def.desc) parts.push(h('p', { class: 'dim' }, s.def.desc));
-      if (s.fuel) parts.push(h('h3', null, 'Fuel'), ui.grid(s.fuel, 0, s.fuel.size, { quickMove: toBag }, 6));
+      if (fuel) parts.push(h('h3', null, 'Fuel'), fuel.el);
       if (s.ins) parts.push(h('h3', null, 'Input'), ui.grid(s.ins, 0, s.ins.size, { quickMove: toBag }, 6));
       if (s.outs) parts.push(h('h3', null, 'Output'), ui.grid(s.outs, 0, s.outs.size, { quickMove: toBag }, 6));
-      const target = s.ins || s.fuel;
-      parts.push(h('div', { class: 'sep' }), h('h3', null, 'Your bag'), ui.grid(p.inv, 0, p.inv.size, { quickMove: target ? quickMoveFactory(game, target) : null }, 10));
+      const route = (id) => (game.sys.factory ? game.sys.factory.slotFor(s, id) : s.ins || s.fuel);
+      parts.push(h('div', { class: 'sep' }), h('h3', null, 'Your bag'), ui.grid(p.inv, 0, p.inv.size, { quickMove: s.ins || s.fuel ? quickMoveFactory(game, route) : null }, 10));
       return h('div', { class: 'col' }, ...parts);
     },
+    update: () => { if (fuel) fuel.refresh(); },
   };
+  let fuel = null;
   watch(ui, panel, [s.fuel, s.ins, s.outs, p.inv]);
   return panel;
 }

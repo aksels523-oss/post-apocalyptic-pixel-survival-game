@@ -80,8 +80,8 @@ export class Controller {
     if (tx !== null && g.build.active()) used = g.build.pointer(tx, ty, inp);
     else g.build.hoverT = null;
 
-    // ---- hover hint + click
-    if (!used && tx !== null) {
+    // ---- hover hint + click (walking can arrive and open a window earlier in this same update)
+    if (!used && tx !== null && !g.ui.modal) {
       const ent = this._entityAt(px, py);
       const t = makeTarget(g, tx, ty, px, py, ent);
       t.shift = inp.held('sprint');

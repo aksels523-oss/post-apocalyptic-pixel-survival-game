@@ -5,7 +5,7 @@ import { ITEM } from '../data/items.js';
 import { HOUR_SECONDS } from '../config.js';
 import { SLEEP_LINES } from '../data/lore.js';
 import { h } from '../ui/ui.js';
-import { craftPanel, watch, quickMoveFactory } from '../ui/panels.js';
+import { craftPanel, watch, fuelRow } from '../ui/panels.js';
 import { pixelText } from '../game/fx.js';
 
 // per in-game hour at difficulty needs = 1
@@ -13,12 +13,15 @@ const DRAIN = { hunger: 2.6, thirst: 3.6, energy: 2.9 };
 const COMFORT_LO = 9, COMFORT_HI = 31;   // felt °C range that needs no protection
 const WAKE_HOUR = 6;
 
+const CAMPFIRE_BURN = 1.6;   // a campfire burns each fuel item for this many times its fuel seconds
+
+// dt = 0 lights an unlit campfire at once when it has fuel (windows pause the game).
 function campfireBurn(game, s, dt) {
   // fuel burns in "seconds of fire"; st.burn counts down, refilled from the fuel slot
   const st = s.st;
   if (!(st.burn > 0)) {
     const f = s.fuel && s.fuel.slots[0];
-    if (f && ITEM[f.id] && ITEM[f.id].fuel) { st.burn = ITEM[f.id].fuel * 1.6; st.burnMax = st.burn; s.fuel.removeAt(0, 1); game.world.touchStruct(s); }
+    if (f && ITEM[f.id] && ITEM[f.id].fuel) { st.burn = ITEM[f.id].fuel * CAMPFIRE_BURN; st.burnMax = st.burn; s.fuel.removeAt(0, 1); game.world.touchStruct(s); }
   }
   const was = s.working;
   if (st.burn > 0) { st.burn -= dt; s.working = true; } else s.working = false;
@@ -170,24 +173,31 @@ class Survival {
     if (k === 'campfire') return this.campfirePanel(s);
     return undefined;
   }
+  // The campfire's window: its fuel (an "Add 5 wood" button, or click the empty slot) above the
+  // cooking recipes. Fuel put in by any means lights it at once.
   campfirePanel(s) {
     const game = this.g, ui = game.ui;
     const cp = craftPanel(game, { station: 'fire', struct: s });
     const inner = cp.build;
     const status = h('span', { class: 'dim' });
+    let fuel = null;
     const upd = () => {
-      const b = s.st.burn || 0;
-      status.textContent = b > 0 ? `Burning · ${Math.ceil(b / 60)} min of fuel left` : 'Out: add wood, coal or other fuel';
+      if (!(s.st.burn > 0) && !s.fuel.isEmpty()) campfireBurn(game, s, 0);
+      const left = (s.st.burn || 0) + s.fuel.slots.reduce((a, f) => a + (f ? (ITEM[f.id].fuel || 0) * CAMPFIRE_BURN * f.n : 0), 0);
+      const hours = left / HOUR_SECONDS;
+      const text = s.st.burn > 0 ? `Burning · fuel for ${hours >= 1.5 ? `about ${Math.round(hours)} hours` : hours >= 0.75 ? 'about an hour' : 'less than an hour'}` : 'Out. Add fuel to light it.';
+      if (status.textContent !== text) status.textContent = text;
     };
     cp.title = 'Campfire';
     cp.build = (panel) => {
+      fuel = fuelRow(game, s.fuel, { after: upd, extra: [status] });
       upd();
       return h('div', { class: 'col' },
-        h('div', { class: 'row', style: { alignItems: 'center', gap: '10px' } }, h('span', null, 'Fuel'), ui.grid(s.fuel, 0, s.fuel.size, { quickMove: quickMoveFactory(game) }, 1), status),
+        h('div', { class: 'row', style: { alignItems: 'center', gap: '10px' } }, h('span', null, 'Fuel'), fuel.el),
         h('div', { class: 'sep' }), inner(panel));
     };
     const prev = cp.update;
-    cp.update = (p) => { if (prev) prev(p); upd(); };
+    cp.update = (p) => { if (prev) prev(p); upd(); if (fuel) fuel.refresh(); };
     watch(ui, cp, [s.fuel]);
     return cp;
   }
