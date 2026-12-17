@@ -9,7 +9,7 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 12: fuel buttons; artifact version 1797535637-3ebd, update pending)
+## Status (checkpoint 12: fuel buttons; artifact version 1797540568-09d9)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
 Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,weather` (Playwright;
 screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
