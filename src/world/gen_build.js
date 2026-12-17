@@ -268,8 +268,27 @@ export function survivorCamp(st, cx, cy, r, opt) {
   if (r.next() < 0.6) S2('scarecrow', cx, cy + 3, 1, 1, {});
   if (st.free(cx - 4, cy + 1)) st.obj(cx - 4, cy + 1, O.barrel);
   if (r.next() < 0.6 && st.free(cx + 5, cy - 4)) st.obj(cx + 5, cy - 4, O.crate_loot);
-  const nS = r.next() < 0.5 ? 2 : 1;
-  for (let k = 0; k < nS; k++) placeEntity(st, r, cx, cy, 'settler', { recruitable: true, home: { x: cx, y: cy } }, taken, 2);
+  const nS = r.next() < 0.35 ? 3 : 2;
+  for (let k = 0; k < nS; k++) placeEntity(st, r, cx, cy, 'settler', { recruitable: true, home: { x: cx, y: cy } }, taken, 3);
+  st.pois.push({ kind: 'camp', x: cx, y: cy, name: opt.name });
+}
+
+// Wanderer's camp: a bedroll by a small fire and one traveller (sometimes two) who might join you.
+// (cx,cy) must be fitted so [cx-3..cx+3]x[cy-3..cy+3] lies inside one chunk.
+export function wandererCamp(st, cx, cy, r, opt) {
+  for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 4.3) continue;
+    if (d < 1.7) st.ground(cx + dx, cy + dy, G.dirt); else st.own(cx + dx, cy + dy);
+  }
+  const taken = new Set();
+  const S2 = (type, x, y, w, h, data) => { reserveRect(st, x, y, w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) taken.add((x + i) + ',' + (y + j)); structAdd(st, type, x, y, data); };
+  S2('campfire', cx, cy, 1, 1, {});
+  S2('bed_straw', cx - 2, cy - 1, 1, 2, {});
+  if (r.next() < 0.5) S2('crate_small', cx + 2, cy - 2, 1, 1, { loot: 'survivor_camp' });
+  if (r.next() < 0.4 && st.free(cx + 2, cy + 1)) st.obj(cx + 2, cy + 1, O.barrel);
+  const n = r.next() < 0.25 ? 2 : 1;
+  for (let k = 0; k < n; k++) placeEntity(st, r, cx, cy, 'settler', { recruitable: true, home: { x: cx, y: cy } }, taken, 2);
   st.pois.push({ kind: 'camp', x: cx, y: cy, name: opt.name });
 }
 
@@ -343,6 +362,11 @@ export function farmSite(st, cx, cy, r, opt) {
     if (ok(x, y) && st.free(x, y) && r.next() < 0.8) st.obj(x, y, r.next() < 0.75 ? O.tree_fruit : O.sapling, 2);
   }
   if (r.next() < 0.5 && st.free(cx - 1, cy + 2) && st.free(cx, cy + 2)) { const x = (cx - 1) & ~1; if (st.free(x, cy + 2) && st.free(x + 1, cy + 2)) { st.obj(x, cy + 2, O.wreck_car_l); st.obj(x + 1, cy + 2, O.wreck_car_r); } }
+  // homesteaders: people still living at the old farm, who might join you
+  if (r.next() < 0.6) {
+    const taken = new Set(), yx = cx - 4, n = r.next() < 0.4 ? 2 : 1;   // in the yard
+    for (let k = 0; k < n; k++) placeEntity(st, r, yx, cy + 1, 'settler', { recruitable: true, home: { x: yx, y: cy + 1 } }, taken, 3);
+  }
   st.pois.push({ kind: 'ruin', x: cx, y: cy, name: opt.name });
 }
 

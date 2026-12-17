@@ -847,6 +847,44 @@ if (steps.includes('jobs')) {
     console.log('jobs checks', JSON.stringify(res), Object.values(res).every(Boolean) ? 'ALL OK' : 'JOBS FAIL');
   }
 }
+if (steps.includes('npcs')) {
+  // A traveller turns up while the player is out exploring: the toast says where, a click on them
+  // opens their window, and "Invite" makes them join the outpost (it has free beds).
+  // Prints `npcs checks ... ALL OK` or `NPCS FAIL`.
+  const np = {};
+  const at = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, P = g.sys.people;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    for (const e of w.entities) if (e.kind === 'settler' && !e.joined) e.removed = true;
+    for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
+    const x0 = Math.floor(p.x), y0 = Math.floor(p.y);
+    w.addStructure('outpost_flag', x0, y0 - 6, 0); w.addStructure('bed', x0 + 2, y0 - 6, 0); w.addStructure('bed', x0 + 4, y0 - 6, 0);
+    p.x += 45; g.camera.follow(p.x, p.y, 0, true);
+    w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+    return [x0, y0];
+  });
+  await page.waitForTimeout(1200);
+  np.spawned = await ev(() => window.__melimos.game.sys.people._traveller(window.__melimos.game));
+  await page.waitForTimeout(300);
+  np.toast = await ev(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent).find((t) => /Woodsmoke/.test(t)) || '');
+  const who = await ev(() => { const g = window.__melimos.game, p = g.player; const s = g.world.near(p.x, p.y, 40, (e) => e.kind === 'settler' && !e.joined && !e.removed)[0]; if (!s) return null; p.x = s.x - 2.5; p.y = s.y + 0.3; g.camera.follow(p.x, p.y, 0, true); return [Math.floor(s.x), Math.floor(s.y), s.name]; });
+  np.found = !!who;
+  if (who) {
+    await page.waitForTimeout(500);
+    await hold(null);
+    // click their body, as a player would (the sprite stands above the tile)
+    const [bx, by] = await ev((name) => { const g = window.__melimos.game, c = g.camera, s = g.world.near(g.player.x, g.player.y, 10, (e) => e.kind === 'settler' && e.name === name)[0]; return [(s.x * 16 - c.left) * c.scale / c.dpr, ((s.y - 0.55) * 16 - c.top) * c.scale / c.dpr]; }, who[2]);
+    await page.mouse.move(bx, by); await page.waitForTimeout(80); await page.mouse.click(bx, by); await page.waitForTimeout(900);
+    np.window = await ev(() => window.__melimos.game.ui.isOpen('settler'));
+    await shot('44-traveller');
+    const inv = page.locator('.panel button', { hasText: 'Invite' });
+    if (await inv.count()) { await inv.first().click(); await page.waitForTimeout(400); }
+    np.joined = await ev((name) => window.__melimos.game.sys.people.settlers.some((s) => s.name === name && s.joined), who[2]);
+  }
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  console.log('npcs checks', JSON.stringify(np), np.spawned && np.toast && np.found && np.window && np.joined ? 'ALL OK' : 'NPCS FAIL');
+}
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after

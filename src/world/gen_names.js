@@ -54,6 +54,7 @@ export function nameFor(kind, h, biome) {
       if (biome === 'canyons') return tpl([() => r.pick(ROOTS) + ' Gulch', () => 'Red ' + r.pick(['Mesa', 'Hollow', 'Gate', 'Spur']), () => P() + ' Quarry', () => 'Copper' + r.pick(SUF), () => r.pick(ROOTS) + ' Mine', () => 'Deadrock ' + r.pick(['Pass', 'Camp', 'Works'])]);
       return tpl([() => r.pick(ROOTS) + ' Wells', () => 'Mile ' + r.int(12, 480), () => P() + ' Junction', () => 'Dust' + r.pick(SUF), () => P() + ' Truck Stop', () => 'Sundown ' + r.pick(['Motel', 'Depot', 'Crossing'])]);
     case 'camp': return tpl([() => r.pick(FIRST) + "'s Rest", () => 'Camp ' + r.pick(CAMPW), () => 'The ' + r.pick(CAMPW) + ' Hearth', () => r.pick(CAMPW) + ' Camp', () => "Wanderers' " + r.pick(['Fire', 'Rest', 'Hollow', 'Halt'])]);
+    case 'wanderer': return tpl([() => r.pick(FIRST) + "'s Fire", () => r.pick(FIRST) + "'s Bedroll", () => "Wayfarer's " + r.pick(['Fire', 'Halt', 'Rest']), () => 'Lone ' + r.pick(['Fire', 'Camp', 'Tent'])]);
     case 'raider': return tpl([() => r.pick(RA) + r.pick(RB) + ' ' + r.pick(RP), () => 'The ' + r.pick(RA) + r.pick(RB) + 's’ ' + r.pick(RP), () => r.pick(RA) + ' ' + r.pick(RP)]);
     case 'terminal': return tpl([() => 'Station ' + r.pick(NUM), () => 'Relay ' + r.pick(LETTERS.split('')) + '-' + r.int(2, 99), () => 'Archive Node ' + r.int(3, 64), () => 'Signal House ' + r.pick(['II', 'IV', 'VII', 'IX', 'XII']), () => 'Datavault ' + r.pick(GREEK), () => 'Waypoint ' + r.pick(LETTERS.split('')) + r.int(1, 9)]);
     case 'lore': return r.pick(LORE);

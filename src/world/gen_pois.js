@@ -5,7 +5,7 @@ import { BIOMES } from '../data/biomes.js';
 import { Memo, K2, Stamp, fitChunk } from './gen_util.js';
 import { BI, F_U } from './gen_fields.js';
 import { nameFor } from './gen_names.js';
-import { survivorCamp, raiderCamp, cacheSite, loreSite, terminalSite, farmSite } from './gen_build.js';
+import { survivorCamp, raiderCamp, cacheSite, loreSite, terminalSite, farmSite, wandererCamp } from './gen_build.js';
 
 const PS = 240;
 const KINDS = {
@@ -19,6 +19,9 @@ const KINDS = {
   [BI.city]: [['lore', 0.08]],
 };
 const RAD = { camp: 7, raider: 10, farm: 17, lore: 6, cache: 3, terminal: 7 };
+// wanderers' camps: one 96-tile cell in so many has one, by biome
+const PS2 = 96;
+const WANDER_P = { [BI.meadow]: 0.3, [BI.pines]: 0.28, [BI.forest_dead]: 0.2, [BI.tundra]: 0.14, [BI.wasteland]: 0.18, [BI.canyons]: 0.1, [BI.suburbs]: 0.16 };
 
 export function makePois(ctx) {
   const S = ctx.seed;
@@ -84,10 +87,39 @@ export function makePois(ctx) {
     return spawnCamp;
   }
   const hit = (st, x0, y0) => st.x0 <= x0 + 31 && st.x0 + st.w - 1 >= x0 && st.y0 <= y0 + 31 && st.y0 + st.h - 1 >= y0;
+  // a finer grid of small sites: lone wanderers' camps, so people turn up more often than the big POIs
+  const memo2 = new Memo(20000);
+  function cell2(i, j) {
+    const key = K2(i, j);
+    let st = memo2.get(key);
+    if (st !== undefined) return st;
+    st = null;
+    const h = hash2(i, j, S ^ 0x7a4d), r = new RNG(h);
+    const b0 = ctx.fields.biomeIdAt(i * PS2 + PS2 / 2, j * PS2 + PS2 / 2);
+    if (r.next() < (WANDER_P[b0] || 0)) for (let t = 0; t < 4 && !st; t++) {
+      const x = fitChunk(i * PS2 + 12 + r.int(0, PS2 - 24), 4), y = fitChunk(j * PS2 + 12 + r.int(0, PS2 - 24), 4);
+      if (Math.hypot(x, y) < 90 || !siteOk(x, y, 5)) continue;
+      // keep clear of the big POIs
+      let clash = false;
+      for (let jj = Math.floor((y - 30) / PS); jj <= Math.floor((y + 30) / PS) && !clash; jj++) for (let ii = Math.floor((x - 30) / PS); ii <= Math.floor((x + 30) / PS) && !clash; ii++) {
+        const o = cell(ii, jj); if (o && o.x0 - 8 <= x && o.x0 + o.w + 8 >= x && o.y0 - 8 <= y && o.y0 + o.h + 8 >= y) clash = true;
+      }
+      if (clash) continue;
+      const b = ctx.fields.biomeIdAt(x, y), stp = new Stamp(x - 6, y - 6, 13, 13, 20, 'Pw' + x + '_' + y);
+      wandererCamp(stp, x, y, r, { seed: h, name: nameFor('wanderer', h, BIOMES[b].key) });
+      st = stp;
+    }
+    return memo2.set(key, st);
+  }
   function stampsForChunk(x0, y0, out) {
     for (let j = Math.floor((y0 - 20) / PS); j <= Math.floor((y0 + 51) / PS); j++)
       for (let i = Math.floor((x0 - 20) / PS); i <= Math.floor((x0 + 51) / PS); i++) {
         const st = cell(i, j);
+        if (st && hit(st, x0, y0)) out.push(st);
+      }
+    for (let j = Math.floor((y0 - 8) / PS2); j <= Math.floor((y0 + 39) / PS2); j++)
+      for (let i = Math.floor((x0 - 8) / PS2); i <= Math.floor((x0 + 39) / PS2); i++) {
+        const st = cell2(i, j);
         if (st && hit(st, x0, y0)) out.push(st);
       }
     if (x0 > -140 && x0 < 140 && y0 > -140 && y0 < 140) { const sc = getSpawnCamp(); if (sc && hit(sc, x0, y0)) out.push(sc); }

@@ -495,7 +495,7 @@ class People {
     if (this.radioEl && this.radioHide && w.t > this.radioHide) { this.radioEl.classList.add('hidden'); this.radioHide = 0; }
     // a wanderer turns up at the gate now and then
     if (w.day >= this.wanderDay && w.hour > 9 && w.hour < 15) {
-      this.wanderDay = w.day + 4 + Math.floor(Math.random() * 3);
+      this.wanderDay = w.day + 2 + Math.floor(Math.random() * 3);
       const b = this.base();
       if (b && this.bedCapacity() > this.settlers.length) {
         const a = Math.random() * Math.PI * 2, s = new Settler({ x: b.x + Math.cos(a) * 9, y: b.y + Math.sin(a) * 9 });
@@ -505,8 +505,33 @@ class People {
         game.sfx('notify');
       }
     }
+    // out exploring: now and then a traveller is camped a little way off
+    if (!game.player.sleeping && (this.roamT = (this.roamT ?? HOUR_SECONDS * 2) - dt) <= 0) {
+      this.roamT = HOUR_SECONDS * (3 + Math.random() * 4);
+      this._traveller(game);
+    }
     // claims expire
     if ((this._ct = (this._ct || 0) + 1) % 600 === 0) for (const [k, t] of this.claimed) if (t < w.t) this.claimed.delete(k);
+  }
+
+  // A traveller resting 18-26 tiles from the player, away from the outpost, by day; a toast says
+  // which way their smoke is. They wander off (are not saved) unless invited.
+  _traveller(game) {
+    const w = game.world, p = game.player, b = this.base();
+    if (w.hour < 8 || w.hour > 17 || (b && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 12)) return false;
+    if (w.near(p.x, p.y, 45, (e) => e.kind === 'settler' && !e.joined && !e.removed).length) return false;   // someone is already about
+    for (let t = 0; t < 12; t++) {
+      const a = Math.random() * Math.PI * 2, d = 18 + Math.random() * 8;
+      const x = Math.floor(p.x + Math.cos(a) * d), y = Math.floor(p.y + Math.sin(a) * d);
+      if (!w.isLoaded(x, y) || w.isSolid(x, y) || w.isWater(x, y) || w.structAt(x, y) || w.block(x, y)) continue;
+      const s = new Settler({ x: x + 0.5, y: y + 0.5 });
+      s.homeX = s.x; s.homeY = s.y; s.persistent = false; s.traveller = true;
+      w.addEntity(s);
+      const dir = COMPASS[Math.round((Math.atan2(y - p.y, x - p.x) / (Math.PI * 2)) * 8 + 8) % 8];
+      game.toast(`Woodsmoke to the ${dir}: someone is resting out there.`, { icon: 'ui:person', time: 5 });
+      return true;
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- goals
