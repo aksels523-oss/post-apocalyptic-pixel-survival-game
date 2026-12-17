@@ -79,12 +79,13 @@ export function inventoryPanel(game) {
       const stats = h('div', { class: 'kv' }, ...['Armour', String(p.armor), 'Warmth', '+' + p.warmthGear, 'Cooling', '+' + p.coolGear, 'Bag slots', String(p.inv.size - HOTBAR)].map((t) => h('span', null, t)));
       const left = h('div', { class: 'col', style: { alignItems: 'center', minWidth: '170px' } }, prev, h('div', { class: 'row', style: { alignItems: 'flex-start' } }, gear), stats);
       const trash = h('div', { class: 'slot', title: 'Trash: drop an item here to destroy it', onclick: (e) => { e.stopPropagation(); if (ui.hand) { game.toast(`Destroyed ${ui.hand.n} ${itemName(ui.hand.id)}`); ui.setHand(null); game.sfx('deconstruct'); } } }, icon('ui:trash', 2));
-      const right = h('div', { class: 'col' },
+      const right = h('div', { class: 'col', style: { minWidth: 0 } },
         h('h3', null, 'Hotbar'), ui.grid(p.inv, 0, HOTBAR, { quickMove: qm }, 10),
         h('h3', null, 'Bag'), ui.grid(p.inv, HOTBAR, p.inv.size, { quickMove: qm }, 10),
         h('div', { class: 'row between' }, h('span', { class: 'dim', style: { fontSize: '13px' } }, 'Click to pick up / place · Shift+click quick-move · Alt+click split'),
           h('div', { class: 'row' }, button('Sort', () => { sortBag(p.inv); ui.refreshSlots(panel.el); }, { icon: 'ui:sort' }), trash)));
-      return h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '18px' } }, left, right);
+      // side by side even in a small window: the bag is what you came for, so it must not wrap below the paper doll
+      return h('div', { class: 'row inv-layout', style: { alignItems: 'flex-start', gap: '18px', flexWrap: 'nowrap' } }, left, right);
     },
     onClose: () => { if (game.lookWithGear) game.events.emit('lookChanged'); },
   };
