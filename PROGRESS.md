@@ -9,9 +9,9 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 16: settler mood; artifact version 1797553334-2f6f)
+## Status (checkpoint 17: dog taming; artifact version 1797589970-8121)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,builder,plans,mood,weather`
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,builder,plans,mood,tame,weather`
 (Playwright; screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
 `no console errors`, `ALL OK` on every `... checks` line, `weather ... OK`, and no `START FAIL`.
 
@@ -90,6 +90,10 @@ Done in checkpoint 13 (asked for by the player): crafting and building use what 
 menus say how many containers are in use). `tests/unit/crafting.test.mjs`, `--steps=storage`. The build banner
 no longer reads "null". The first-minutes step moves to untouched land (with starter rocks, as a new world
 has) when other steps ran first, then back.
+Done in checkpoint 17 (reported by the player: "I only have the option of attacking dogs"): the attack action
+(prio 90) outranked taming (was 88), so a click on a calm stray dog always attacked. Taming is now prio 91;
+without meat the hover says to hold raw meat, grilled meat or jerky (3 bites); an angry dog still gets
+"Attack". A long hover hint puts its note on the line below. `--steps=tame` (feeds, names, attacks).
 1. More playtests where bugs are likely: research tiers past mechanization, trader buy/sell edge cases.
 2. Hover hints still show while driving the rover ("Pick up Tall grass"); the hauler idles when there is
    nothing to haul; toasts briefly cover panel titles.
