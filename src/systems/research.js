@@ -2,13 +2,21 @@
 // recipes (game.unlocks) and global effects. Also the research screen (T) and old blueprints.
 import { registerSystem } from '../game/game.js';
 import { RESEARCH, RESEARCH_BY } from '../data/research.js';
-import { RECIPES } from '../data/recipes.js';
+import { RECIPES, RECIPE } from '../data/recipes.js';
+import { STRUCTURES } from '../data/structures.js';
 import { ITEM } from '../data/items.js';
 import { S } from '../art/core.js';
 import { h, icon, button, itemName } from '../ui/ui.js';
 import { watch, quickMoveFactory } from '../ui/panels.js';
 
 const BACKUP = 0.3;          // unpowered terminals run on a salvaged backup cell
+
+// "Make Circuit data at a workbench or fabricator: 1 Circuit + 1 Grabber arm"
+const placeName = (a) => { const d = STRUCTURES.find((x) => x.station === a || (x.kind === 'machine' && x.group === a)); return d ? d.name.toLowerCase() : a; };
+export function howToMake(id) {
+  const r = RECIPE[id]; if (!r) return '';
+  return `Make ${itemName(id)} at a ${r.at.filter((a) => a !== 'hand').map(placeName).join(' or ')}: ${Object.entries(r.inputs).map(([i, n]) => `${n} ${itemName(i)}`).join(' + ')}`;
+}
 const TIER_NAMES = ['', 'Tier 1 · Salvage', 'Tier 2 · Circuits', 'Tier 3 · Core tech', 'Tier 4 · Bloom'];
 
 // what each research unlocks (item names), and an icon for it
@@ -124,7 +132,11 @@ class Research {
 
   // ---------------------------------------------------------------- UI
   menuPanel(name) { if (name === 'research') return this.panel(); return undefined; }
-  structAction(s) { if (s.def.kind === 'lab') return { label: 'Open ' + s.def.name, icon: 'ui:research', reach: 3 }; return undefined; }
+  structAction(s) {
+    if (s.def.kind !== 'lab') return undefined;
+    const st = !s.working && s._why ? s._why.charAt(0).toLowerCase() + s._why.slice(1) : s.working ? (s.powered ? 'researching' : 'no power, 30% speed') : '';
+    return { label: 'Open ' + s.def.name + (st ? ' · ' + st : ''), icon: 'ui:research', reach: 3 };
+  }
   openStruct(s) { if (s.def.kind === 'lab') return this.labPanel(s); return undefined; }
 
   progressOf(key) {
@@ -210,7 +222,10 @@ class Research {
       if (un) lines.push(`This terminal: unit ${Math.round(Math.min(1, (st.t || 0) / un.time) * 100)}%`);
       if (s._why) lines.push(s._why);
       if (n) lines.push('Each unit uses: ' + n.disks.map(itemName).join(' + '));
-      status.replaceChildren(...lines.map((l) => h('div', null, l)));
+      if (n && !un) for (const d of n.disks) if (s.ins.count(d) < 1 && RECIPE[d]) lines.push(howToMake(d));
+      const F = g.sys.factory, pl = F ? F.powerLine(s) : '';
+      status.replaceChildren(...lines.map((l) => h('div', null, l)),
+        pl ? h('div', { style: { color: F.noPower(s) ? '#ffcf5c' : '#a99c8f' } }, pl + (F.noPower(s) ? ' Until then it runs on its backup cell at 30% speed.' : '')) : '');
       fill.style.width = (un ? Math.round(Math.min(1, (st.t || 0) / un.time) * 100) : 0) + '%';
     };
     const panel = {

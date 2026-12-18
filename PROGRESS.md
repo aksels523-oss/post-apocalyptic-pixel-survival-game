@@ -11,7 +11,7 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 
 ## Status (checkpoint 17: dog taming; artifact version 1797589970-8121)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,builder,plans,mood,tame,weather`
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lab,lights,jobs,npcs,builder,plans,mood,tame,weather`
 (Playwright; screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
 `no console errors`, `ALL OK` on every `... checks` line, `weather ... OK`, and no `START FAIL`.
 
@@ -94,6 +94,14 @@ Done in checkpoint 17 (reported by the player: "I only have the option of attack
 (prio 90) outranked taming (was 88), so a click on a calm stray dog always attacked. Taming is now prio 91;
 without meat the hover says to hold raw meat, grilled meat or jerky (3 bites); an angry dog still gets
 "Attack". A long hover hint puts its note on the line below. `--steps=tame` (feeds, names, attacks).
+Done in checkpoint 18 (reported by the player: "the generator has coal and is connected, but it doesn't power
+the research machine"): the grid was fine; the terminal was waiting for Circuit data (Electric industry is tier 2)
+and drew nothing. But clicking it opened the generic machine window (`Factory.openStruct` answered for kind 'lab'
+before `Research.openStruct`), which only said "0 kW used · 0% satisfied". Now: its own window again (what it
+needs, how to make it, the grid line); idle machines on a grid with power count as powered (standby, screen lit);
+the generator says "Ready" and lists what is on its grid and why; the hover names what the terminal waits for;
+machinists load each disk the chosen research uses (even into a terminal full of other disks); crafters keep
+those disks stocked; new goal "Finish a tier 2 research" before Bio-engineering. `--steps=lab`.
 1. More playtests where bugs are likely: research tiers past mechanization, trader buy/sell edge cases.
 2. Hover hints still show while driving the rover ("Pick up Tall grass"); the hauler idles when there is
    nothing to haul; toasts briefly cover panel titles.

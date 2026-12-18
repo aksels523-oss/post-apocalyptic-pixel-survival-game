@@ -13,6 +13,7 @@ import { NOTES, NOTE, RADIO, SETTLER_NAMES, SETTLER_TRAITS, SETTLER_TRAIT, SETTL
 import { characterSprite, settlerSpec, TRADER_SPEC } from '../art/characters.js';
 import { findPath, walkCost } from '../world/path.js';
 import { JOB_LIST, JOB_NAME, defaultJobFor, jobFind, jobDone, preyFor, stockMap, COOKED } from './jobs.js';
+import { RESEARCH } from '../data/research.js';
 import { shoot } from './creatures.js';
 import { placeInfo, ghostKey } from '../game/build.js';
 import { HOUR_SECONDS, CHUNK, CHUNK_SHIFT } from '../config.js';
@@ -346,7 +347,8 @@ const GOALS = [
   { id: 'power', title: 'Make electricity', hint: 'Research Electricity, then build a burner generator and a power pole.', test: (g) => !!(g.sys.factory && g.sys.factory.nets.some((n) => n.prod > 0)) },
   { id: 'settler', title: 'Invite a survivor to your outpost', hint: 'Find a camp (tents and a fire) and talk to them. They need a free bed.', test: (g, P) => P.seen.has('settlerJoined') },
   { id: 'trade', title: 'Trade with Kettlewick', hint: 'Build a trade post. The caravan visits every few days.', test: (g, P) => P.seen.has('traded') },
-  { id: 'bio', title: 'Research Bio-engineering', hint: 'Tier 3 research needs Core data disks.', test: (g) => g.unlocks.has('bio_engineering') },
+  { id: 'tier2', title: 'Finish a tier 2 research', hint: 'Tier 2 uses Salvage data and Circuit data. Make Circuit data at a workbench: 1 circuit + 1 grabber arm.', test: (g) => RESEARCH.some((n) => n.tier === 2 && g.unlocks.has(n.key)) },
+  { id: 'bio', title: 'Research Bio-engineering', hint: 'Tier 3 also needs Core data disks: research Core data (tier 2) to make them.', test: (g) => g.unlocks.has('bio_engineering') },
   { id: 'tf_research', title: 'Research the Melimos Terraformer', hint: 'The old world\'s garden engine. Needs Bloom data.', test: (g) => g.unlocks.has('terraformer') },
   { id: 'tf_build', title: 'Build the Terraformer', hint: 'A huge build: relic cores, circuits, motors, steel, glass, bio-gel and concrete.', test: (g, P) => P.built.has('terraformer') },
   { id: 'tf_wake', title: 'Wake the Terraformer', hint: 'Give it 500 kW of power and bio-gel.', test: (g, P) => P.healed > 0 },

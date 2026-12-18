@@ -12,6 +12,7 @@ import { G, GROUND_BY_ID } from '../data/ground.js';
 import { HAND_RECIPES, handRecipesFor } from '../game/crafting.js';
 import { itemName } from '../ui/ui.js';
 import { ACTIVE_R } from '../game/game.js';
+import { RESEARCH_BY } from '../data/research.js';
 
 export const JOB_LIST = [
   ['farm', 'Farmer', 'Tills fields, plants seeds from your crates, waters every day, harvests and replants. A scarecrow marks where a field goes.'],
@@ -37,7 +38,13 @@ export function defaultJobFor(trait) {
 // how much of each thing workers keep in the crates before they stop making it
 const STOCK_CAP = { wood: 400, stone: 400, raw_meat: 24 };
 const COOK_KEEP = { clean_water: 10, flour: 8 };      // meals: 12 of each
-const CRAFT_KEEP = [['plank', 40], ['rope', 12], ['torch', 20], ['cloth', 12], ['bandage', 8], ['data_red', 6, 'lab']];
+const CRAFT_KEEP = [['plank', 40], ['rope', 12], ['torch', 20], ['cloth', 12], ['bandage', 8]];
+// the data disks the chosen research uses (Salvage data when none is chosen), kept while there is a terminal
+function researchDisks(g) {
+  const R = g.sys.research, n = R && R.cur && !R.isDone(R.cur) ? RESEARCH_BY[R.cur] : null;
+  return n ? n.disks : ['data_red'];
+}
+const craftKeep = (g) => [...CRAFT_KEEP, ...researchDisks(g).map((d) => [d, 6, 'lab'])];
 const TREES = new Set(['tree_oak', 'tree_pine', 'tree_dead', 'tree_birch']);
 const ROCKS = new Set(['rock_small', 'rubble', 'scrap_heap']);
 const SOFT = new Set(['tall_grass', 'flowers', 'dead_bush', 'reeds', 'mushroom']);   // cleared when tilling
@@ -334,7 +341,7 @@ function craftFind(sys, st, base) {
   const st8 = new Set(['hand']); for (const s of near) if (s.def.station) st8.add(s.def.station);
   const lab = near.some((s) => s.def.kind === 'lab');
   let best = null, bs = 1e9;
-  for (const [id, want, need] of CRAFT_KEEP) {
+  for (const [id, want, need] of craftKeep(g)) {
     if (need === 'lab' && !lab) continue;
     const have = m.get(id) || 0; if (have >= want) continue;
     const r = HAND_RECIPES.find((x) => x.out === id && x.at.some((a) => st8.has(a)) && (!x.unlock || g.unlocks.has(x.unlock) || g.difficulty.freeBuild) && hasInputs(m, x));
@@ -367,6 +374,13 @@ function machinesFind(sys, st, base) {
     }
     if (!s.ins) continue;
     let inside = 0; for (const sl of s.ins.slots) if (sl) inside += sl.n;
+    if (k === 'lab') {
+      // each disk the chosen research uses, the one the terminal is lowest on first (a terminal full of
+      // Salvage data still needs its Circuit data for tier 2)
+      const d = researchDisks(g).filter((x) => s.ins.count(x) < 4 && (m.get(x) || 0) > 0 && s.ins.room(x) > 0).sort((a, b) => s.ins.count(a) - s.ins.count(b))[0];
+      if (d) offer(s.ins.count(d) === 0 ? 7 : 3, s, { kind: 'load', id: d, time: 0.8, skill: 'haul', label: 'Loading ' + itemName(d).toLowerCase() + ' into the ' + s.def.name.toLowerCase() });
+      continue;
+    }
     if (inside >= 4) continue;
     // what goes in: ore for smelters (stone only when there is plenty), data for labs, ammo for turrets
     let id = null;
@@ -377,8 +391,7 @@ function machinesFind(sys, st, base) {
         if ((iid === 'stone' && n < 120) || (iid === 'iron_plate' && n < 40) || (ITEM[iid].food && n < 30)) continue;
         id = iid; break;
       }
-    } else if (k === 'lab') id = [...m.keys()].find((iid) => ITEM[iid] && ITEM[iid].research) || null;
-    else if (k === 'turret') id = (m.get(s.def.ammo) || 0) > 0 ? s.def.ammo : null;
+    } else if (k === 'turret') id = (m.get(s.def.ammo) || 0) > 0 ? s.def.ammo : null;
     else if (k === 'bloomer') id = (m.get('fertilizer') || 0) > 0 ? 'fertilizer' : null;
     else if (k === 'terraformer') id = (m.get('bio_gel') || 0) > 0 ? 'bio_gel' : null;
     if (id) offer(inside === 0 ? 7 : 3, s, { kind: 'load', id, time: 0.8, skill: 'haul', label: 'Loading ' + itemName(id).toLowerCase() + ' into the ' + s.def.name.toLowerCase() });

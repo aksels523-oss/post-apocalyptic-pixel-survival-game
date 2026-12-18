@@ -455,7 +455,12 @@ class Factory {
         else if (k === 'battery') { n.working = false; n._charge = (n.st.e || 0) / (n.def.capacity || 10000); n.frameOverride = 'c' + Math.max(0, Math.min(5, Math.round(n._charge * 5))); }
         n.powered = true; n.power = 1;
       }
-      for (const c of net.consumers) { c.powered = sat > 0.01; c.power = Math.min(1, sat); }
+      // with nothing drawing, machines still count as powered while the grid could give power (on
+      // standby: a terminal waiting for disks keeps its screen lit), so waiting never looks like no power
+      const live = avail + bAvail > 0.01;
+      for (const c of net.consumers) {
+        if (demand > 0) { c.powered = sat > 0.01; c.power = Math.min(1, sat); } else { c.powered = live; c.power = live ? 1 : 0; }
+      }
       net.prod = avail; net.demand = demand; net.sat = sat; net.stored = stored; net.cap = cap;
     }
   }
@@ -538,14 +543,28 @@ class Factory {
   openStruct(s) {
     const k = s.def.kind;
     if (k === 'arm' || k === 'splitter' || k === 'tunnel' || POWER_KINDS.has(k) || k === 'machine' || k === 'drill' || k === 'pump') return this.panel(s);
-    if (s.def.power > 0 && (s.ins || s.outs)) return this.panel(s);
+    // research terminals have their own window (research.js): what is being researched, which disks
+    // are missing and how to make them; this generic one only showed the grid
+    if (k !== 'lab' && s.def.power > 0 && (s.ins || s.outs)) return this.panel(s);
     return undefined;
   }
   powerLine(s) {
     const n = s.net;
     if (!n) return s.def.power > 0 || POWER_KINDS.has(s.def.kind) ? 'Not connected: place a power pole within 4 tiles (or a generator within 2), wired to a generator.' : '';
     const bat = n.cap > 0 ? ` · batteries ${Math.round((n.stored / n.cap) * 100)}%` : '';
+    if (this.noPower(s)) return n.nodes.some((x) => x.def.kind === 'generator') ? 'Grid: no power right now. Add fuel to its generator.' : 'Grid: no power right now.' + bat;
+    if (!(n.demand > 0)) return `Grid: connected, ${Math.round(n.prod)} kW ready. Nothing is using it right now${bat}.`;
     return `Grid: ${Math.round(n.prod)} kW available, ${Math.round(n.demand)} kW used · ${Math.round(Math.min(1, n.sat) * 100)}% satisfied${bat}`;
+  }
+  // not on a grid, or on one with nothing to give (no fuel, no sun or wind, empty batteries)
+  noPower(s) { const n = s.net; return !n || (n.prod <= 0.01 && !(n.stored > 0)); }
+  // what each machine on a power node's grid is doing, so a quiet generator explains itself
+  gridLine(s) {
+    const n = s.net; if (!n) return '';
+    const cs = n.consumers.filter((c) => !c.removed);
+    if (!cs.length) return 'No machines on this grid yet: place them within 4 tiles of a pole.';
+    const what = (c) => (c.working ? 'working' : c._why ? c._why.charAt(0).toLowerCase() + c._why.slice(1) : 'idle');
+    return 'On this grid: ' + cs.slice(0, 5).map((c) => `${c.name || c.def.name} (${what(c)})`).join(', ') + (cs.length > 5 ? `, and ${cs.length - 5} more` : '');
   }
   panel(s) {
     const g = this.g, ui = g.ui, p = g.player, d = s.def, self = this;
@@ -557,14 +576,14 @@ class Factory {
       if (d.kind === 'machine') txt = r ? `${s.working ? 'Making' : 'Paused on'} ${itemName(r.out)}${r.n > 1 ? ' ×' + r.n : ''}${s._why ? ' · ' + s._why : ''}` : s._why || 'Idle';
       else if (d.kind === 'drill') txt = !s._ores || !s._ores.length ? (d.onOre === 'oil' ? 'Place it on an oil seep.' : 'No ore under it. Place it on a deposit.') : s.working ? `Mining ${ITEM[s._ores[0][2].item].name.toLowerCase()} · ${s._ores.reduce((a, o) => a + g.world.get('oreAmt', o[0], o[1]), 0)} left` : d.power > 0 ? 'Waiting for power or room' : 'Needs fuel or room';
       else if (d.kind === 'pump') txt = st.water ? (s.working ? 'Pumping dirty water' : 'Waiting for power') : 'Needs water next to it';
-      else if (d.kind === 'generator') txt = s.working ? `Burning fuel · up to ${-d.power} kW` : 'Idle (add fuel; burns only while power is used)';
+      else if (d.kind === 'generator') txt = s.working ? `Burning fuel · up to ${-d.power} kW` : st.burn > 0 || (s.fuel && !s.fuel.isEmpty()) ? 'Ready: it burns fuel only while a machine on its grid uses power' : 'Out of fuel: add coal, wood or planks';
       else if (d.kind === 'solar') txt = `Sunlight ${Math.round(self.sunFactor() * 100)}% · ${Math.round(-d.power * self.sunFactor())} kW`;
       else if (d.kind === 'wind') txt = `Wind ${Math.round(self.windFactor(s) * 100)}% · ${Math.round(-d.power * self.windFactor(s))} kW`;
       else if (d.kind === 'battery') txt = `Charge ${Math.round(((st.e || 0) / (d.capacity || 10000)) * 100)}% (${Math.round((st.e || 0) / 1000)} / ${Math.round((d.capacity || 10000) / 1000)} MJ)`;
       else if (d.kind === 'arm') txt = st.item ? `Moving ${itemName(st.item)}` : 'Waiting for items behind it';
       else if (d.kind === 'tunnel') txt = st.exit ? 'Tunnel exit' : st.pair ? 'Tunnel entrance (linked)' : `Tunnel entrance: place an exit up to ${d.range || 5} tiles ahead, same direction`;
-      const pl = this.powerLine(s);
-      status.replaceChildren(h('div', null, txt), pl ? h('div', { style: { color: s.net ? '#a99c8f' : '#ffcf5c' } }, pl) : '');
+      const pl = this.powerLine(s), gl = POWER_KINDS.has(d.kind) ? this.gridLine(s) : '';
+      status.replaceChildren(h('div', null, txt), pl ? h('div', { style: { color: this.noPower(s) ? '#ffcf5c' : '#a99c8f' } }, pl) : '', gl ? h('div', null, gl) : '');
       const frac = r ? Math.min(1, (st.prog || 0) / r.time) : d.kind === 'battery' ? (st.e || 0) / (d.capacity || 10000) : 0;
       bar.firstChild.style.width = Math.round(frac * 100) + '%';
     };

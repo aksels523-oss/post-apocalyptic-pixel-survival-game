@@ -729,6 +729,108 @@ if (steps.includes('power')) {
     console.log('power checks', JSON.stringify(r), ok.every(Boolean) ? 'ALL OK' : 'POWER FAIL');
   }
 }
+if (steps.includes('lab')) {
+  // A research terminal holding 9 Salvage data on a tier-2 project (Electric industry, which also needs
+  // Circuit data), wired to a fuelled generator. Clicking it opens its own window (once a generic machine
+  // window took over and only showed "0% satisfied", which read as "no power"): it says what it needs, how
+  // to make it, and that the grid is connected; it stays powered on standby; the generator lists what is
+  // on its grid. With Circuit data it researches at full power. Then a machinist brings Circuit data to a
+  // terminal full of Salvage data and a crafter makes Circuit data. Prints `lab checks ... ALL OK` or `LAB FAIL`.
+  const L = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, R = g.sys.research, P = g.sys.people;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    window.__labWas = { unlocks: [...g.unlocks], cur: R.cur, done: { ...R.done }, settlers: P.settlers.slice() };
+    const ok = (x0, y0) => { for (let x = x0; x < x0 + 22; x++) for (let y = y0; y < y0 + 14; y++) if (w.isWater(x, y) || w.block(x, y) || w.structAt(x, y)) return false; return true; };
+    for (let r = 0; r < 60; r += 4) for (let a = 0; a < 8; a++) {
+      const x0 = Math.floor(p.x) + Math.round(Math.cos(a * Math.PI / 4) * r) - 11, y0 = Math.floor(p.y) - 7 + Math.round(Math.sin(a * Math.PI / 4) * r);
+      if (!ok(x0, y0)) continue;
+      for (let x = x0; x < x0 + 22; x++) for (let y = y0; y < y0 + 14; y++) { w.setObj(x, y, 0); w.setFloor(x, y, 0); }
+      const at = (k, dx, dy) => w.addStructure(k, x0 + dx, y0 + dy, 0);
+      const gen = at('burner_generator', 1, 4); gen.fuel.add('coal', 10);
+      const pole = at('power_pole', 7, 4), lab = at('research_terminal', 9, 6);
+      lab.ins.add('data_red', 9);
+      for (const k of ['electricity', 'mechanization', 'fabrication']) { g.unlocks.add(k); R.done[k] = 99; }
+      R.cur = 'electric_industry';
+      w.t = (9 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840 + 840;   // tomorrow, 09:00
+      p.x = x0 + 10; p.y = y0 + 9.6; g.camera.follow(p.x, p.y, 0, true);
+      return { x0, y0, gen: gen.id, pole: pole.id, lab: lab.id };
+    }
+    return null;
+  });
+  if (!L) console.log('lab checks LAB FAIL: no clear spot');
+  else {
+    await page.waitForTimeout(1200);
+    const lb = {};
+    const center = (id) => ev((id) => { const g = window.__melimos.game, s = g.world.structs.get(id), c = g.camera; return [((s.x + s.w / 2) * 16 - c.left) * c.scale / c.dpr, ((s.y + s.h / 2) * 16 - c.top) * c.scale / c.dpr]; }, id);
+    const panelText = () => ev(() => { const p = document.querySelector('.panel'); return p ? p.innerText.replace(/\n+/g, ' | ') : ''; });
+    const hintText = () => ev(() => { const h = document.querySelector('.hint'); return h && !h.classList.contains('hidden') ? h.textContent : ''; });
+    lb.standby = await ev((id) => { const s = window.__melimos.game.world.structs.get(id); return s.powered === true && !s.wantsPower && !s.working; }, L.lab);
+    let [sx, sy] = await center(L.lab);
+    await page.mouse.move(sx, sy); await page.waitForTimeout(350);
+    lb.hint = await hintText();
+    await page.mouse.click(sx, sy); await page.waitForTimeout(800);
+    lb.labWin = await panelText();
+    await shot('39b-lab-window');
+    await ev(() => window.__melimos.game.ui.closeAll());
+    await ev(([x0, y0]) => { const g = window.__melimos.game, p = g.player; p.x = x0 + 2; p.y = y0 + 7.6; g.camera.follow(p.x, p.y, 0, true); }, [L.x0, L.y0]);
+    await page.waitForTimeout(500);
+    [sx, sy] = await center(L.gen);
+    await page.mouse.move(sx, sy); await page.waitForTimeout(250); await page.mouse.click(sx, sy); await page.waitForTimeout(800);
+    lb.genWin = await panelText();
+    await ev(() => window.__melimos.game.ui.closeAll());
+    // with Circuit data it starts a unit at full power and the generator burns
+    await ev((id) => window.__melimos.game.world.structs.get(id).ins.add('data_green', 3), L.lab);
+    await page.waitForTimeout(1500);
+    lb.run = await ev(([lid, gid]) => { const w = window.__melimos.game.world, s = w.structs.get(lid), gen = w.structs.get(gid); return { unit: s.st.unit, powered: s.powered, power: s.power, gen: gen.working }; }, [L.lab, L.gen]);
+    // settlers: the terminal holds Salvage data only; a crate has Circuit data, circuits and grabber arms
+    await ev((L) => {
+      const g = window.__melimos.game, w = g.world, P = g.sys.people, R = g.sys.research, lab = w.structs.get(L.lab);
+      lab.ins.remove('data_green', 99); lab.st.unit = null; lab.st.t = 0; R.done.electric_industry = 0;
+      for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
+      for (const st of P.settlers) st.removed = true;
+      P.settlers = [];
+      const at = (k, dx, dy) => w.addStructure(k, L.x0 + dx, L.y0 + dy, 0);
+      at('outpost_flag', 13, 3); at('workbench', 15, 6);
+      const cr = at('crate_large', 13, 8); cr.inv.add('data_green', 4); cr.inv.add('circuit', 3); cr.inv.add('arm', 3);
+      window.__labCrate = cr.id;
+      for (const [i, job] of [[0, 'machines'], [1, 'craft']]) {
+        at('bed', 16 + i * 2, 1);
+        const st = w.entityFactory({ t: 'settler', x: L.x0 + 14.5 + i * 2, y: L.y0 + 11.5, joined: true });
+        st.joined = true; st.global = true; st.alwaysActive = true; st.job = job; st.hunger = 90;
+        w.addEntity(st); P.settlers.push(st);
+      }
+      g.timeScale = 30;
+    }, L);
+    await page.waitForTimeout(9000);
+    lb.settlers = await ev((L) => {
+      const g = window.__melimos.game, w = g.world, R = g.sys.research, lab = w.structs.get(L.lab), cr = w.structs.get(window.__labCrate);
+      g.timeScale = 1;
+      return { labGreen: lab.ins.count('data_green'), unit: lab.st.unit, units: R.units('electric_industry'), crateGreen: cr.inv.count('data_green'), circuits: cr.inv.count('circuit'), why: g.sys.people.settlers.map((s) => s.job + ': ' + (s.task ? s.task.label : s.why || '')) };
+    }, L);
+    await shot('39c-lab-settlers');
+    // put things back for the steps after this one
+    await ev((L) => {
+      const g = window.__melimos.game, w = g.world, P = g.sys.people, R = g.sys.research, was = window.__labWas;
+      for (const st of P.settlers) st.removed = true;
+      P.settlers = was.settlers;
+      for (let x = L.x0; x < L.x0 + 22; x++) for (let y = L.y0; y < L.y0 + 14; y++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); }
+      g.unlocks.clear(); for (const k of was.unlocks) g.unlocks.add(k);
+      R.cur = was.cur; R.done = was.done;
+    }, L);
+    const res = {
+      standby: lb.standby,
+      hint: /needs Circuit data/.test(lb.hint),
+      labWindow: /Researching Electric industry/.test(lb.labWin) && /Needs Circuit data/.test(lb.labWin) && /Make Circuit data at a workbench or fabricator/.test(lb.labWin) && /Grid: connected/.test(lb.labWin) && !/satisfied/.test(lb.labWin),
+      genWindow: /Ready/.test(lb.genWin) && /On this grid: Research terminal \(needs Circuit data\)/.test(lb.genWin),
+      researches: lb.run.unit === 'electric_industry' && lb.run.powered && lb.run.power === 1 && lb.run.gen,
+      machinistLoads: lb.settlers.labGreen > 0 || !!lb.settlers.unit || lb.settlers.units > 0,
+      crafterMakes: lb.settlers.circuits < 3,
+    };
+    console.log('lab checks', JSON.stringify({ ...res, hintText: lb.hint, run: lb.run, settlers: lb.settlers }), Object.values(res).every(Boolean) ? 'ALL OK' : 'LAB FAIL');
+    if (!Object.values(res).every(Boolean)) console.log('lab windows', JSON.stringify({ lab: lb.labWin.slice(0, 400), gen: lb.genWin.slice(0, 400) }));
+  }
+}
 if (steps.includes('lights')) {
   // Torches and glowcaps go in the ground: hold a torch and click (a standing torch, one torch used),
   // pick it up again (the torch comes back), hold a glowcap and click (it is planted, glowing).
