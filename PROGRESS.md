@@ -9,9 +9,9 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 14: the settlement update; artifact version 1797551204-4569)
+## Status (checkpoint 15: builders, plans, skills; artifact version 1797552629-46aa)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,weather`
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,builder,plans,weather`
 (Playwright; screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
 `no console errors`, `ALL OK` on every `... checks` line, `weather ... OK`, and no `START FAIL`.
 
@@ -50,7 +50,10 @@ resumes the work after a usage-limit reset; delete it when everything below is d
       Guard (night watch) and Rest; idle settlers help haul; colony window: job menus, summary, hints.
 - [x] More people: wanderers' camps (96-tile grid), bigger survivor camps, homesteaders at farms, travellers
       met while exploring, gate visitors every 2-4 days.
-- [ ] Next ideas: a Builder who repairs raid damage and builds what you plan; settler skills that grow.
+- [x] Builder (mends walls and buildings, rebuilds walls enemies break, builds plans), plan mode (P in build
+      mode; `People.plans`, `Build.buildPlan`), Scholar (research without disks), guards on night watch,
+      idle settlers help haul, skills 1-5 per job (8% faster per level).
+- [ ] Ideas next: settler happiness from food variety and decor; a market stall that sells surplus.
 
 ## Next steps (in order)
 Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
