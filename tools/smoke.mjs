@@ -1038,6 +1038,53 @@ if (steps.includes('mood')) {
   const res = { happy: md.mood >= 9, room: md.parts.some((t) => /lovely room|cosy corner/.test(t)), floor: md.parts.some((t) => /real floor/.test(t)), meals: md.parts.some((t) => /varied cooked meals/.test(t)), hint: /\(Farmer/.test(hint), window: /Happy/.test(win) && /lovely room|cosy corner/.test(win) };
   console.log('mood checks', JSON.stringify({ ...res, mood: md.mood, parts: md.parts, hint }), Object.values(res).every(Boolean) ? 'ALL OK' : 'MOOD FAIL');
 }
+if (steps.includes('tame')) {
+  // A stray dog: without meat the hover says how to tame it (not "Attack"); holding raw meat, three
+  // clicks on it make it a pet; an angry dog can still be attacked with a click.
+  // Prints `tame checks ... ALL OK` or `TAME FAIL`.
+  const tm = {};
+  await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    const x0 = Math.floor(p.x), y0 = Math.floor(p.y);
+    for (let x = x0 - 4; x <= x0 + 6; x++) for (let y = y0 - 3; y <= y0 + 3; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); }
+    for (const id of ['raw_meat', 'cooked_meat', 'jerky']) p.inv.remove(id, 999);
+    const d = w.entityFactory({ t: 'stray_dog', x: p.x + 2.2, y: p.y + 0.3 }); d.persistent = false; d.think = 99; w.addEntity(d);
+    window.__dog = d; window.__pets0 = g.sys.creatures.pets.length;
+    w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+  });
+  const dogXY = () => ev(() => { const g = window.__melimos.game, c = g.camera, d = window.__dog; return [(d.x * 16 - c.left) * c.scale / c.dpr, ((d.y - 0.55) * 16 - c.top) * c.scale / c.dpr]; });
+  const hint = () => ev(() => { const h = document.querySelector('.hint'); return h && !h.classList.contains('hidden') ? h.textContent : ''; });
+  await hold(null);
+  let [dx, dy] = await dogXY(); await page.mouse.move(dx, dy); await page.waitForTimeout(400);
+  tm.hintNoMeat = await hint();
+  await shot('49a-tame-hint');
+  await ev(() => { const g = window.__melimos.game; g.giveItem('raw_meat', 3); });
+  await hold('raw_meat'); await page.waitForTimeout(150);
+  [dx, dy] = await dogXY(); await page.mouse.move(dx, dy); await page.waitForTimeout(300);
+  tm.hintMeat = await hint();
+  for (let i = 0; i < 3; i++) {
+    if (await ev(() => window.__dog.kind === 'pet' || window.__dog.removed)) break;
+    [dx, dy] = await dogXY(); await page.mouse.move(dx, dy); await page.waitForTimeout(80); await page.mouse.click(dx, dy); await page.waitForTimeout(700);
+  }
+  // the third bite opens "Name your dog": type a name and press Enter
+  await page.waitForTimeout(300);
+  tm.named = false;
+  const inp = await page.$('.panel input.text');
+  if (inp) { await inp.fill('Biscuit'); await inp.press('Enter'); await page.waitForTimeout(250); }
+  const r = await ev(() => { const g = window.__melimos.game, ps = g.sys.creatures.pets; return { pets: ps.length - window.__pets0, meatLeft: g.player.inv.count('raw_meat'), tame: window.__dog.tame, petName: ps.length ? ps[ps.length - 1].name : '', modal: !!g.ui.modal }; });
+  tm.named = r.petName === 'Biscuit' && !r.modal;
+  // an angry stray: a click attacks it
+  await ev(() => { const g = window.__melimos.game, w = g.world, p = g.player; const d = w.entityFactory({ t: 'stray_dog', x: p.x - 2.2, y: p.y + 0.3 }); d.persistent = false; w.addEntity(d); d.angry = 9; d.angryAt = null; d.target = null; d.think = 99; window.__dog = d; });   // angry, but standing still for the check
+  await hold(null);
+  await page.waitForTimeout(150);
+  [dx, dy] = await dogXY(); await page.mouse.move(dx, dy); await page.waitForTimeout(250);
+  tm.hintAngry = await hint();
+  await shot('49-tame');
+  const res = { hintNoMeat: /hold raw meat/.test(tm.hintNoMeat) && !/^Attack/.test(tm.hintNoMeat), hintMeat: /Offer raw meat/.test(tm.hintMeat), tamed: r.pets === 1 && r.meatLeft === 0, named: tm.named, angryAttack: /Attack/.test(tm.hintAngry) };
+  console.log('tame checks', JSON.stringify({ ...res, ...tm, ...r }), Object.values(res).every(Boolean) ? 'ALL OK' : 'TAME FAIL');
+}
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after

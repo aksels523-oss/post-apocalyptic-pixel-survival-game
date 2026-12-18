@@ -413,12 +413,17 @@ class Creatures {
   _actions(game) {
     const A = game.actions, self = this;
     A.register({
-      id: 'tame', prio: 88,
+      // before attack (90): a click on a stray dog with meat in hand feeds it, and without meat says how;
+      // a dog that is angry with you can still be fought off with a click (or Space)
+      id: 'tame', prio: 91,
       test(g, t) {
         const e = t.ent; if (!e || e.kind !== 'mob' || e.type !== 'stray_dog' || e.dead) return null;
         const tm = e.def.tame, held = t.slot && t.slot.id;
-        if (!held || !tm.items.includes(held)) return { label: 'A stray dog. Offer it meat to make friends.', icon: 'ui:heart', reach: 2.4, kind: 'interact', disabled: 'needs meat', entity: true };
-        return { label: `Offer ${ITEM[held].name.toLowerCase()} (${e.tame}/${tm.count})`, icon: 'i:' + held, reach: 2.4, kind: 'interact', entity: true };
+        if (!held || !tm.items.includes(held)) {
+          if (e.angry > 0) return null;
+          return { label: `Stray dog: hold raw meat, grilled meat or jerky and click to make friends (${e.tame || 0}/${tm.count})`, icon: 'ui:heart', reach: 2.4, kind: 'interact', disabled: 'needs meat in your hand', entity: true };
+        }
+        return { label: `Offer ${ITEM[held].name.toLowerCase()} (${e.tame || 0}/${tm.count})`, icon: 'i:' + held, reach: 2.4, kind: 'interact', entity: true };
       },
       run(g, t) {
         const e = t.ent, p = g.player, held = p.held; if (!held || e.dead) return false;

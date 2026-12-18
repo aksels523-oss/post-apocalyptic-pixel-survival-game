@@ -114,9 +114,11 @@ export class Controller {
     if (!res) { ui.setHint(null); return; }
     const i = res.info;
     let html = i.icon ? `<img class="icon" width="16" height="16" src="${this.game.iconUrl(i.icon)}">` : '';
-    html += `<span>${i.label || ''}</span>`;
-    if (i.disabled) html += `<span class="bad">${i.disabled}</span>`;
-    else if (t.dist > (i.reach || 2.2) + (t.ent ? 0.5 : 0) && i.kind !== 'self') html += '<span class="dim">(walks there)</span>';
+    // the label and its note share a line when they fit; a long label gets the note on the line below
+    let note = '';
+    if (i.disabled) note = `<span class="bad">${i.disabled}</span>`;
+    else if (t.dist > (i.reach || 2.2) + (t.ent ? 0.5 : 0) && i.kind !== 'self') note = '<span class="dim">(walks there)</span>';
+    html += `<span class="hint-text"><span>${i.label || ''}</span>${note}</span>`;
     ui.setHint(html);
   }
   _buildHint() {

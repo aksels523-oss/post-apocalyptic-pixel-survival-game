@@ -91,6 +91,7 @@ label { color: var(--dim); }
 .tooltip, .hint { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; background: rgba(22, 16, 25, 0.96); padding: 6px 9px; max-width: 300px; line-height: 1.35;
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px #3b2f42; }
 .hint { display: flex; gap: 6px; align-items: center; background: rgba(22, 16, 25, 0.88); }
+.hint-text { display: flex; flex-wrap: wrap; column-gap: 6px; }
 .toasts { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 55; pointer-events: none; }
 .toast { background: rgba(22, 16, 25, 0.94); padding: 6px 12px; display: flex; gap: 8px; align-items: center; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px #3b2f42; transition: opacity 0.35s, transform 0.35s; }
 .toast.good { box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px #4f7a3a; }
