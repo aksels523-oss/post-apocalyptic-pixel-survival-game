@@ -80,6 +80,8 @@ export class Build {
     const g = this.game, w = g.world, p = g.player, info = placeInfo(id);
     if (!info) return { ok: false, reason: 'Not placeable' };
     const [x, y, fw, fh] = this.origin(info, tx, ty, rot);
+    const deny = g.ask('denyBuild', x, y, fw, fh);
+    if (deny) return { ok: false, reason: deny, x, y, w: fw, h: fh, info };
     if (plan) {
       const P = g.sys.people;
       for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) if (P && P.planAt(x + i, y + j)) return { ok: false, reason: 'Already planned', x, y, w: fw, h: fh, info, same: true };
@@ -168,6 +170,8 @@ export class Build {
   // What X/hammer would remove at a tile: { kind, label, run() } or null
   removable(tx, ty) {
     const g = this.game, w = g.world;
+    const deny = g.ask('denyRemove', tx, ty);
+    if (deny) return { kind: 'deny', label: deny, deny: true, s: w.structAt(tx, ty) };
     const pl = g.sys.people && g.sys.people.planAt(tx, ty);
     if (pl) return { kind: 'plan', pl, s: pl, label: `Cancel the plan (${ITEM[pl.id] ? ITEM[pl.id].name : pl.id})` };
     const s = w.structAt(tx, ty);
@@ -180,12 +184,12 @@ export class Build {
   }
   removeAt(tx, ty) {
     const g = this.game, w = g.world, r = this.removable(tx, ty);
-    if (!r) return false;
+    if (!r || r.deny) return false;
     if (r.kind === 'plan') { g.sys.people.removePlan(r.pl); g.sfx('ui_click'); return true; }
     if (r.kind === 'structure') {
       const s = r.s;
-      for (const inv of s.allInvs()) for (const sl of inv.slots) if (sl) g.giveItem(sl.id, sl.n, sl.d, { silent: true });
       if (g.ask('beforeRemoveStruct', s) === false) return false;
+      for (const inv of s.allInvs()) for (const sl of inv.slots) if (sl) g.giveItem(sl.id, sl.n, sl.d, { silent: true });
       w.removeStructure(s, { picked: true });
       const back = s.def.item || s.key;   // a torch stand gives back a torch
       if (ITEM[back]) g.giveItem(back, 1);
@@ -230,7 +234,7 @@ export class Build {
     const id = this.current();
     if (this.remove) {
       const r = this.removable(tx, ty);
-      this.hoverT = { x: tx, y: ty, w: r && r.s ? r.s.w : 1, h: r && r.s ? r.s.h : 1, ox: r && r.s ? r.s.x : tx, oy: r && r.s ? r.s.y : ty, ok: !!r, reason: r ? r.label : 'Nothing to pick up', remove: true };
+      this.hoverT = { x: tx, y: ty, w: r && r.s ? r.s.w : 1, h: r && r.s ? r.s.h : 1, ox: r && r.s ? r.s.x : tx, oy: r && r.s ? r.s.y : ty, ok: !!r && !r.deny, reason: r ? r.label : 'Nothing to pick up', remove: true };
       if (input.clicked || (input.mouseDown && this.dragLast && (this.dragLast[0] !== tx || this.dragLast[1] !== ty))) {
         if (r && (r.kind === 'plan' || this.withinReach(tx, ty))) this.removeAt(tx, ty);
         this.dragLast = [tx, ty];

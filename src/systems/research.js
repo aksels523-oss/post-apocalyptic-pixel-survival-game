@@ -33,9 +33,9 @@ class Research {
     this.g = game; this.labs.clear();
     this.cur = (data && data.cur) || null; this.studied = (data && data.studied) || 0;
     this.done = (data && data.done) || {};
-    for (const s of game.world.structs.values()) if (s.def.kind === 'lab') this.labs.add(s);
+    for (const s of game.world.structs.values()) if (s.def.kind === 'lab' && !s.st.town) this.labs.add(s);
     this.register(game);   // replaces handlers by id
-    const add = (s) => { if (s.def.kind === 'lab') this.labs.add(s); };
+    const add = (s) => { if (s.def.kind === 'lab' && !s.st.town) this.labs.add(s); };
     this._un = [
       game.events.on('structAdded', add), game.events.on('structLoaded', add),
       game.events.on('structRemoved', (s) => this.labs.delete(s)),

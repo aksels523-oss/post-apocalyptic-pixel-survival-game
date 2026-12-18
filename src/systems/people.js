@@ -56,7 +56,7 @@ function forObjects(w, cx, cy, R, fn) {
   }
 }
 // Walk toward (gx,gy); path-find around obstacles. Returns true when within `stop`.
-function walkTo(e, game, gx, gy, dt, speed, stop = 0.45) {
+export function walkTo(e, game, gx, gy, dt, speed, stop = 0.45) {
   const w = game.world, d = Math.hypot(gx - e.x, gy - e.y);
   if (d <= stop) { e.path = null; e.moving = false; e.stuckT = 0; return true; }
   if (e.bumped && (e.pathT = (e.pathT || 0) - dt) <= 0) {
@@ -421,7 +421,7 @@ class People {
       healed: this.healed, wanderDay: this.wanderDay, rebuild: this.rebuild, plans: this.plans,
     };
   }
-  _track(s) { const k = s.def.kind; if (this.kinds[k]) this.kinds[k].add(s); }
+  _track(s) { const k = s.def.kind; if (!s.st.town && this.kinds[k]) this.kinds[k].add(s); }
   _built(key) { this.built.add(key); }
 
   // ---------------------------------------------------------------- plans (for builders)

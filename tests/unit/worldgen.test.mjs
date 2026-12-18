@@ -15,7 +15,7 @@ import { STRUCT, footprint } from '../../src/data/structures.js';
 import { MOBS } from '../../src/data/mobs.js';
 
 const SEED = 12345;
-const POI_KINDS = new Set(['camp', 'raider', 'cache', 'lore', 'terminal', 'ruin', 'lake']);
+const POI_KINDS = new Set(['camp', 'raider', 'cache', 'lore', 'terminal', 'ruin', 'lake', 'town']);
 const isWater = (g) => g === G.water_shallow || g === G.water_deep;
 
 function gen(wg, cx, cy) {

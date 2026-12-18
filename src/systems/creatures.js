@@ -53,7 +53,7 @@ export class Projectile extends Entity {
       this.x += this.vx * dt / steps; this.y += this.vy * dt / steps;
       if (w.blocksShot(Math.floor(this.x), Math.floor(this.y), this.overWalls)) { this.removed = true; game.fx.burst(this.x, this.y, '#c8b89a', 3, { speed: 1 }); return; }
       const me = this.owner || this, byPlayer = this.team === 'player';
-      const hit = w.nearest(this.x, this.y, 0.55, (e) => e !== this.owner && !e.dead && (e.kind === 'mob' || e.kind === 'player' || e.kind === 'pet' || e.kind === 'settler') && (byPlayer ? e.kind === 'mob' && e.team !== 'ally' : enemies(me.team ? me : this, e)));
+      const hit = w.nearest(this.x, this.y, 0.55, (e) => e !== this.owner && !e.dead && (e.kind === 'mob' || e.kind === 'player' || e.kind === 'pet' || e.kind === 'settler' || e.kind === 'townsfolk') && (byPlayer ? e.kind === 'mob' && e.team !== 'ally' : enemies(me.team ? me : this, e)));
       if (hit) {
         game.hurt(hit, this.dmg, this.owner || this, { knock: 3, color: this.style === 'arc' ? '#9fe8ff' : undefined });
         if (this.style === 'arc' && this.chain > 0) this._chain(game, hit);
@@ -406,7 +406,7 @@ class Creatures {
   }
   stop() { for (const u of this._un || []) u(); this.pets = []; }
   save() { return { pets: this.pets.filter((p) => !p.removed).map((p) => p.toJSON()), raid: this.raid }; }
-  _track(s) { const k = s.def.kind; if (k === 'turret' || k === 'trap') this.defense.add(s); }
+  _track(s) { const k = s.def.kind; if (!s.st.town && (k === 'turret' || k === 'trap')) this.defense.add(s); }
   petHome() { for (const s of this.g.world.structs.values()) if (s.def.kind === 'pethome') return s; return null; }
 
   // ---------------------------------------------------------------- actions: taming, petting, ranged
@@ -547,6 +547,7 @@ class Creatures {
       const biome = BIOMES[w.biome(x, y)]; if (!biome) continue;
       const list = biome[listKey]; if (!list || !list.length) continue;
       if (listKey === 'night' && this.inLight(x, y)) continue;
+      if (game.ask('noSpawn', x, y, listKey)) continue;   // e.g. inside a living town (towns.js)
       let tot = 0; for (const o of list) tot += o.w;
       let r = rng() * tot, pick = list[0];
       for (const o of list) { r -= o.w; if (r <= 0) { pick = o; break; } }

@@ -59,6 +59,13 @@ export function nameFor(kind, h, biome) {
     case 'terminal': return tpl([() => 'Station ' + r.pick(NUM), () => 'Relay ' + r.pick(LETTERS.split('')) + '-' + r.int(2, 99), () => 'Archive Node ' + r.int(3, 64), () => 'Signal House ' + r.pick(['II', 'IV', 'VII', 'IX', 'XII']), () => 'Datavault ' + r.pick(GREEK), () => 'Waypoint ' + r.pick(LETTERS.split('')) + r.int(1, 9)]);
     case 'lore': return r.pick(LORE);
     case 'cache': { const b = r.pick(CACHE); return b === 'Dead Drop' ? 'Dead Drop ' + r.int(3, 97) : b === 'Bunker' ? 'Bunker ' + r.pick(LETTERS.split('')) : b; }
+    case 'living': {   // the factions' towns (biome = the faction key)
+      const R = () => r.pick(ROOTS), sf = (w) => cap(w + r.pick(SUF));
+      if (biome === 'green') return tpl([P, P, () => P() + ' Gardens', () => R() + ' Green', () => P() + ' Fields', () => 'Seed ' + r.pick(['Hollow', 'Hill', 'Rest', 'Bank'])]);
+      if (biome === 'rootline') return tpl([P, P, () => P() + ' Works', () => R() + 'coil', () => P() + ' Junction', () => sf('spark')]);
+      if (biome === 'lamp') return tpl([P, P, () => R() + ' Lantern', () => sf('lamp'), () => P() + ' Light', () => 'Candle ' + r.pick(['Hollow', 'Hill', 'Rest', 'End'])]);
+      return tpl([P, P, () => P() + ' Crossing', () => P() + ' Market', () => P() + ' Wayhouse', () => sf('kettle')]);
+    }
     case 'lake': return tpl([() => 'Lake ' + P(), () => r.pick(LAKEA) + 'mere', () => r.pick(LAKEA) + ' Water', () => r.pick(ROOTS) + ' Pool', () => r.pick(LAKEA) + 'water Lake']);
     default: return P();
   }

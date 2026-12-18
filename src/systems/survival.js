@@ -83,7 +83,7 @@ class Survival {
     const p = game.player, w = game.world, diff = game.difficulty;
     if (!p || p.dead) return;
     // campfires burn (game-time dt)
-    for (const s of this.campfires) if (s.def.kind === 'campfire' && !s.removed) campfireBurn(game, s, dt);
+    for (const s of this.campfires) if (s.def.kind === 'campfire' && !s.removed && !s.st.town) campfireBurn(game, s, dt);
     if (this.sleep) this._sleepUpdate(game, dt);
     // new day
     if (w.day !== this.lastDay) {
@@ -165,12 +165,24 @@ class Survival {
       return { label: night ? 'Sleep until morning' : 'Nap (and set respawn point)', icon: 'ui:moon', reach: 2.4 };
     }
     if (k === 'campfire') return { label: s.working ? 'Cook at the campfire' : 'Light the campfire (add fuel)', icon: 'ui:craft', reach: 2.6 };
+    if (k === 'well') {
+      const sl = this.g.player && this.g.player.inv.slots[this.g.player.hot];
+      if (sl && sl.id === 'watering_can') return undefined;   // the watering can fills here (terrain.js)
+      return this.g.difficulty.needs ? { label: 'Drink from the well', icon: 'ui:thirst', reach: 2.6 } : { label: 'A well', icon: 'ui:thirst', reach: 2.6, disabled: 'Clean water, if you ever need it.' };
+    }
     return undefined;
   }
   openStruct(s, app) {
     const k = s.def.kind;
     if (k === 'bed') { this.trySleep(s); return true; }
     if (k === 'campfire') return this.campfirePanel(s);
+    if (k === 'well') {
+      const p = this.g.player;
+      if (this.g.difficulty.needs) p.stats.thirst = Math.min(100, p.stats.thirst + 35);
+      p.swing && p.swing(0.3);
+      this.g.sfx('drink');
+      return true;
+    }
     return undefined;
   }
   // The campfire's window: its fuel (an "Add 5 wood" button, or click the empty slot) above the

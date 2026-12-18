@@ -21,6 +21,7 @@ import { makeWater } from './gen_water.js';
 import { makeOres } from './gen_ores.js';
 import { makeUrban } from './gen_urban.js';
 import { makePois } from './gen_pois.js';
+import { makeTowns } from './gen_towns.js';
 
 const OUT_THR = { [BI.meadow]: 0.3, [BI.forest_dead]: 0.24, [BI.pines]: 0.17, [BI.tundra]: 0.2, [BI.wasteland]: 0.26 };
 const T = 1024;
@@ -34,6 +35,7 @@ export function createWorldgen(seedIn = 1) {
   const ctx = { seed };
   ctx.plan = makePlan(seed);
   ctx.urban = makeUrban(ctx);
+  ctx.towns = makeTowns(ctx);
   ctx.pois = makePois(ctx);
   ctx.fields = makeFields(ctx);
   ctx.water = makeWater(ctx);
@@ -236,6 +238,7 @@ export function createWorldgen(seedIn = 1) {
     stampList.length = 0;
     urban().stampsForChunk(x0, y0, stampList);
     pois().stampsForChunk(x0, y0, stampList);
+    ctx.towns.stampsForChunk(x0, y0, stampList);
     stampList.sort((a, b) => a.prio - b.prio || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     for (const st of stampList) applyStamp(chunk, st, res);
     // ---- ore deposits
@@ -408,6 +411,7 @@ export function createWorldgen(seedIn = 1) {
       if (aW[i] >= 2 || aRoad[i] === 2 || aRoad[i] === 3) continue;
       aOwn[i] = 1;
       if (st.g[si]) ground[i] = st.g[si];
+      if (st.fixGround) { const fg = st.fixGround.get(ground[i]); if (fg) ground[i] = fg; }
       if (st.l[si]) life[i] = st.l[si] - 1;
       floor[i] = st.f[si]; block[i] = st.b[si]; obj[i] = st.o[si]; odata[i] = st.od[si];
       if (aW[i] === 1) aW[i] = 0;
@@ -487,6 +491,10 @@ export function createWorldgen(seedIn = 1) {
 
   return {
     seed, generateChunk, biomeAt, baseTempAt, findSpawn,
+    // living towns (gen_towns.js): sites only; the towns system draws and runs them
+    towns: { townAt: ctx.towns.townAt, townsNear: ctx.towns.townsNear, townsIn: ctx.towns.townsIn, firstTown: ctx.towns.firstTown },
+    sitesNear: (x, y, rad, kind) => ctx.pois.sitesNear(x, y, rad, kind),
+    setTownBlock: (keys) => ctx.towns.setBlock(keys),
     // tools / tests only
     debug: { ctx, rockAt, waterAt: (x, y) => water.waterAt(x, y), roadAt: (x, y) => ctx.urban.roadAt(x, y), plan },
   };

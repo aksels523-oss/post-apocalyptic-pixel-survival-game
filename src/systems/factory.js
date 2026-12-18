@@ -48,6 +48,7 @@ class Factory {
   save() { return null; }
 
   _add(s, loaded = false) {
+    if (s.st.town) return;   // a town's lamps and machines are run by the towns system
     const k = s.def.kind;
     if (k === 'belt') { this.belts.add(s); s.alwaysAnim = true; }
     else if (k === 'arm') this.arms.add(s);

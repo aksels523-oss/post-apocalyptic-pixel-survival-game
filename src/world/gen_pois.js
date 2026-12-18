@@ -50,6 +50,7 @@ export function makePois(ctx) {
       case 'terminal': terminalSite(st, x, y, r, opt); break;
       case 'farm': opt.ok = (px, py) => ctx.water.waterAt(px, py) < 1 && !ctx.urban.roadAt(px, py); farmSite(st, x, y, r, opt); break;
     }
+    st.site = { kind, x, y, name: opt.name };
     return st;
   }
   function cell(i, j) {
@@ -65,6 +66,7 @@ export function makePois(ctx) {
       let x = i * PS + 30 + r.int(0, PS - 60), y = j * PS + 30 + r.int(0, PS - 60);
       if (kind === 'raider' || kind === 'camp') { x = fitChunk(x, 4); y = fitChunk(y, 4); }
       if (Math.hypot(x, y) < 150) continue;
+      if (ctx.towns && ctx.towns.clash(x, y, RAD[kind] + 2)) continue;
       const b = ctx.fields.biomeIdAt(x, y);
       if (kind !== 'lore' && (b === BI.city || b === BI.suburbs)) continue;
       if (!siteOk(x, y, RAD[kind] + 1)) continue;
@@ -98,7 +100,7 @@ export function makePois(ctx) {
     const b0 = ctx.fields.biomeIdAt(i * PS2 + PS2 / 2, j * PS2 + PS2 / 2);
     if (r.next() < (WANDER_P[b0] || 0)) for (let t = 0; t < 4 && !st; t++) {
       const x = fitChunk(i * PS2 + 12 + r.int(0, PS2 - 24), 4), y = fitChunk(j * PS2 + 12 + r.int(0, PS2 - 24), 4);
-      if (Math.hypot(x, y) < 90 || !siteOk(x, y, 5)) continue;
+      if (Math.hypot(x, y) < 90 || (ctx.towns && ctx.towns.clash(x, y, 6)) || !siteOk(x, y, 5)) continue;
       // keep clear of the big POIs
       let clash = false;
       for (let jj = Math.floor((y - 30) / PS); jj <= Math.floor((y + 30) / PS) && !clash; jj++) for (let ii = Math.floor((x - 30) / PS); ii <= Math.floor((x + 30) / PS) && !clash; ii++) {
@@ -124,5 +126,14 @@ export function makePois(ctx) {
       }
     if (x0 > -140 && x0 < 140 && y0 > -140 && y0 < 140) { const sc = getSpawnCamp(); if (sc && hit(sc, x0, y0)) out.push(sc); }
   }
-  return { stampsForChunk, getSpawnCamp };
+  // the big POIs of one kind within rad of (x,y): [{ kind, x, y, name }] (the towns' raider camps)
+  function sitesNear(x, y, rad, kind) {
+    const out = [];
+    for (let j = Math.floor((y - rad) / PS); j <= Math.floor((y + rad) / PS); j++) for (let i = Math.floor((x - rad) / PS); i <= Math.floor((x + rad) / PS); i++) {
+      const st = cell(i, j);
+      if (st && st.site && (!kind || st.site.kind === kind) && Math.hypot(st.site.x - x, st.site.y - y) <= rad) out.push(st.site);
+    }
+    return out;
+  }
+  return { stampsForChunk, getSpawnCamp, sitesNear };
 }

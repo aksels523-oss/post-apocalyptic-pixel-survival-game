@@ -30,7 +30,7 @@ class Terrain {
   }
   stop() { for (const u of this._un || []) u(); this.fishing = null; }
   save() { return { dry: this.lastDryDay }; }
-  _track(s) { const k = s.def.kind; if (k === 'bloomer' || k === 'terraformer' || k === 'sprinkler' || k === 'collector' || k === 'planter' || k === 'scarecrow') this.greeners.add(s); }
+  _track(s) { const k = s.def.kind; if (s.st.town) return; if (k === 'bloomer' || k === 'terraformer' || k === 'sprinkler' || k === 'collector' || k === 'planter' || k === 'scarecrow') this.greeners.add(s); }
 
   // ---------------------------------------------------------------- actions
   _registerActions(game) {
@@ -48,14 +48,15 @@ class Terrain {
       test(g, t) {
         if (!heldTool(t, 'can')) return null;
         const w = g.world, d = t.slot.d || {}, n = d.w || 0;
-        if (w.isWater(t.x, t.y)) return ok(g, t, { label: `Fill the watering can (${n}/${CAN_MAX})`, icon: 'i:watering_can', reach: 3 });
+        const well = t.struct && t.struct.def.kind === 'well';
+        if (w.isWater(t.x, t.y) || well) return ok(g, t, { label: `Fill the watering can${well ? ' at the well' : ''} (${n}/${CAN_MAX})`, icon: 'i:watering_can', reach: 3 });
         if (t.ground === G.tilled || (t.struct && t.struct.def.kind === 'planter' && !t.struct.st.wet)) return n > 0 ? ok(g, t, { label: `Water the soil (${n} left)`, icon: 'i:watering_can', repeat: false }) : ok(g, t, { label: 'The can is empty: click water to fill it', disabled: 'empty', icon: 'i:watering_can' });
         return null;
       },
       run(g, t) {
         const w = g.world, sl = g.player.inv.slots[g.player.hot]; if (!sl) return false;
         g.player.swing(0.3);
-        if (w.isWater(t.x, t.y)) { sl.d = { ...(sl.d || {}), w: CAN_MAX }; g.player.inv.changed(); g.sfxAt('water_splash', t.x + 0.5, t.y + 0.5); g.fx.splash && g.fx.splash(t.x + 0.5, t.y + 0.5); return false; }
+        if (w.isWater(t.x, t.y) || (t.struct && t.struct.def.kind === 'well')) { sl.d = { ...(sl.d || {}), w: CAN_MAX }; g.player.inv.changed(); g.sfxAt('water_splash', t.x + 0.5, t.y + 0.5); g.fx.splash && g.fx.splash(t.x + 0.5, t.y + 0.5); return false; }
         let n = (sl.d && sl.d.w) || 0; if (n <= 0) return false;
         // water a 3-wide line facing away from the player (or just the tile)
         const tiles = [[t.x, t.y]];
@@ -319,6 +320,7 @@ class Terrain {
     const dryOut = morning && w.day !== this.lastDryDay;
     if (dryOut) this.lastDryDay = w.day;
     for (const c of w.chunks.values()) {
+      if (c.town) continue;   // a town grows its own fields (towns system)
       const x0 = c.cx << CHUNK_SHIFT, y0 = c.cy << CHUNK_SHIFT;
       const obj = c.obj, od8 = c.odata, gr = c.ground;
       let any = false;

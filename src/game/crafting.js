@@ -39,7 +39,7 @@ export class Crafting {
     if (!p || !g.world) return out;
     const r = radius + 1;
     for (const s of g.world.structsIn(Math.floor(p.x - r), Math.floor(p.y - r), Math.floor(p.x + r), Math.floor(p.y + r))) {
-      if (!s.inv || s.removed || s.def.kind !== 'storage') continue;
+      if (!s.inv || s.removed || s.def.kind !== 'storage' || (s.st && s.st.town)) continue;
       const d = Math.hypot(s.cx - p.x, s.cy - p.y);
       if (d <= r) out.push([d, s]);
     }

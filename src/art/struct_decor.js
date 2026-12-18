@@ -180,6 +180,96 @@ function fountain(f) {
     p.set(3, 34, G[3]); p.set(4, 35, G[2]); p.set(27, 33, G[3]);
   }, (out) => shE(out, 16.5, 39, 15.5, 4.5, 0.25));
 }
+// ---------------------------------------------------------------- well (32x48, T16): stone ring, shingled roof, bucket
+function well() {
+  return build(32, 48, (p) => {
+    // stone ring, front face: cobbles in staggered rows
+    rect(p, 3, 31, 26, 10, CO[2]);
+    p.ellipse(16, 41, 13, 3.5, CO[2]);
+    for (const y of [34, 37, 40]) hl(p, 3, 28, y, CO[0]);
+    for (let row = 0; row < 3; row++) for (let x = 5 + (row % 2) * 3; x < 28; x += 6) { vl(p, x, 31 + row * 3, 33 + row * 3, CO[0]); p.set(x + 1, 32 + row * 3, CO[3]); }
+    vl(p, 3, 31, 40, CO[3]); vl(p, 28, 31, 40, CO[1]);
+    p.set(6, 39, G[3]); p.set(7, 40, G[2]); p.set(25, 38, G[3]);
+    // rim (top face)
+    p.ellipse(16, 30, 13, 6.5, CO[3]);
+    p.ring(16, 30, 13, 6.5, CO[4]);
+    // the dark shaft, with a glint of water far down
+    p.ellipse(16, 30, 9.5, 4, K.ink1);
+    p.ellipse(16, 31, 7, 2.4, K.wat0);
+    hl(p, 12, 15, 31, K.wat2); p.set(19, 30, K.wat3);
+    // posts
+    for (const x of [3, 27]) { rect(p, x, 7, 2, 27, W[2]); vl(p, x, 7, 33, W[3]); }
+    // windlass: a log between the posts with rope wound on it, and a crank
+    rect(p, 5, 13, 22, 3, W[1]); hl(p, 5, 26, 13, W[3]); hl(p, 5, 26, 15, W[0]);
+    for (let x = 13; x <= 19; x++) vl(p, x, 13, 15, (x & 1) ? K.sand3 : K.sand2);
+    vl(p, 30, 12, 15, ST[2]); p.set(31, 12, W[3]); p.set(31, 11, W[2]);
+    // rope and bucket
+    vl(p, 16, 16, 20, K.sand2);
+    p.line(13, 21, 16, 18, ST[3]); p.line(19, 21, 16, 18, ST[3]);
+    rect(p, 13, 21, 7, 6, W[2]); vl(p, 13, 21, 26, W[3]); vl(p, 19, 21, 26, W[1]);
+    hl(p, 13, 19, 23, ST[2]); hl(p, 13, 19, 25, ST[2]);
+    hl(p, 14, 18, 21, K.wat2); p.set(15, 21, K.wat4);
+    // shingled roof
+    for (let y = 1; y <= 8; y++) {
+      const inset = Math.max(0, 4 - y);
+      for (let x = inset; x < 32 - inset; x++) p.set(x, y, y === 8 ? W[0] : ((x + (y >> 1) * 2) % 4 === 0) ? W[1] : y < 3 ? W[3] : W[2]);
+    }
+    hl(p, 3, 28, 1, W[4]);
+  }, (out) => shE(out, 16.5, 42, 14.5, 4.5, 0.28));
+}
+// ---------------------------------------------------------------- notice board (32x36, T20): a roofed board of pinned notes
+function noticeBoard() {
+  return build(32, 36, (p) => {
+    for (const x of [3, 27]) { rect(p, x, 4, 2, 30, W[1]); vl(p, x, 4, 33, W[2]); }
+    // the board, with a cork-brown backing
+    rect(p, 1, 4, 30, 18, W[2]); rect(p, 2, 5, 28, 16, K.dirt3);
+    hl(p, 1, 30, 4, W[3]); hl(p, 1, 30, 21, W[0]); vl(p, 1, 4, 21, W[3]); vl(p, 30, 4, 21, W[1]);
+    for (let i = 0; i < 18; i++) p.set(3 + ((i * 7) % 26), 6 + ((i * 5) % 14), K.dirt2);
+    // pinned notes, scribbled on
+    const notes = [[3, 6, 7, 6, K.sand4], [11, 7, 6, 8, K.snow4], [18, 6, 5, 5, K.amb4], [24, 7, 5, 7, K.sand4], [4, 13, 7, 6, K.snow3], [13, 16, 7, 4, K.sand3], [21, 14, 7, 6, K.snow4]];
+    for (const [x, y, w, h, c] of notes) {
+      rect(p, x, y, w, h, c);
+      for (let ly = y + 2; ly < y + h - 1; ly += 2) for (let lx = x + 1; lx < x + w - 1; lx++) if ((lx + ly) % 3) p.set(lx, ly, K.ink2);
+      p.set(x + (w >> 1), y, K.red3);
+    }
+    // a little roof
+    for (let y = 0; y <= 3; y++) { const inset = 3 - y; hl(p, inset, 31 - inset, y, y === 3 ? W[0] : y === 0 ? W[4] : W[2]); }
+    // stone feet
+    rect(p, 2, 32, 4, 2, CO[2]); rect(p, 26, 32, 4, 2, CO[2]); hl(p, 2, 5, 32, CO[3]); hl(p, 26, 29, 32, CO[3]);
+  }, (out) => shR(out, 1, 31, 30, 4));
+}
+// ---------------------------------------------------------------- market stall (32x38, T22, paint awning)
+function marketStall() {
+  return build(32, 38, (p) => {
+    // posts and a shelf of goods behind the counter
+    for (const x of [2, 28]) { rect(p, x, 6, 2, 30, W[2]); vl(p, x, 6, 35, W[3]); }
+    rect(p, 4, 14, 24, 10, W[1]); hl(p, 4, 27, 19, W[0]);
+    for (let x = 5; x < 27; x += 3) { const c = [K.red3, K.amb3, K.grn4, K.pur3, K.sand4, K.tech3, K.rust3, K.blu3][(x * 5) % 8]; rect(p, x, 15, 2, 3, c); p.set(x, 15, K.con4); }
+    for (let x = 6; x < 26; x += 4) { rect(p, x, 20, 3, 3, K.sand2); hl(p, x, x + 2, 20, K.sand3); }
+    // striped awning (paint + cream)
+    for (let y = 1; y <= 11; y++) for (let x = 0; x < 32; x++) {
+      const inset = Math.max(0, 2 - (y >> 1));
+      if (x < inset || x > 31 - inset) continue;
+      const stripe = ((x >> 2) & 1) === 0;
+      let c = stripe ? (y < 4 ? PL : PMI) : (y < 4 ? H('#fff6e0') : K.con4);
+      if (y === 11) c = stripe ? PD : K.con3;
+      p.set(x, y, c);
+    }
+    for (let x = 0; x < 32; x++) { const st = ((x >> 2) & 1) === 0; if ((x & 3) === 1 || (x & 3) === 2) p.set(x, 12, st ? PD : K.con2); }
+    // counter
+    rect(p, 1, 24, 30, 3, W[3]); hl(p, 1, 30, 24, W[4]); hl(p, 1, 30, 26, W[2]);
+    rect(p, 1, 27, 30, 8, W[2]);
+    for (let x = 1; x < 31; x += 4) vl(p, x, 27, 34, W[3]);
+    for (let x = 4; x < 31; x += 4) vl(p, x, 27, 34, W[1]);
+    hl(p, 1, 30, 34, W[1]);
+    // goods: a basket of apples, a jar, a bundle of cloth
+    p.ellipse(7, 24, 3.5, 1.8, W[1]); p.set(6, 23, K.red3); p.set(8, 23, K.red2); p.set(7, 22, K.red3); p.set(5, 23, K.grn4); p.set(9, 24, K.red3);
+    rect(p, 14, 21, 3, 4, K.tech2); hl(p, 14, 16, 21, K.stn3); p.set(14, 22, K.tech4);
+    rect(p, 20, 22, 6, 3, K.pur2); hl(p, 20, 25, 22, K.pur3); p.set(20, 23, K.pur4);
+    // a chalk price board
+    rect(p, 12, 29, 8, 4, K.ink2); hl(p, 13, 15, 30, K.con4); hl(p, 16, 18, 31, K.con4);
+  }, (out) => shR(out, 1, 33, 31, 4));
+}
 // ---------------------------------------------------------------- wind chime (16x32, T16, 4 frames)
 function windChime(f) {
   return build(16, 32, (p) => {
@@ -460,6 +550,7 @@ export const DECOR_PAINT = {
   banner: ['#1a2a5e', '#3f5ea0', '#6a8fd0'], sign: ['#6b4026', '#9a6236', '#c48a50'],
   electric_lamp: ['#a8916a', '#d6c29a', '#f2e6c4'], lamp_post: ['#1f3a30', '#2f5a48', '#4a7a62'],
   planter_box: ['#6b4026', '#9a6236', '#c48a50'], scarecrow: ['#6e1a25', '#a82b32', '#dd4b45'],
+  market_stall: ['#1f5e3a', '#2f8a52', '#5cb874'],
 };
 export function registerDecor(S, add) {
   add('rug', 0, 0, rug(), 0);
@@ -470,6 +561,9 @@ export function registerDecor(S, add) {
   add('sign', 0, 0, sign(), 10);
   add('statue', 0, 0, statue(), 22);
   for (let f = 0; f < 4; f++) add('fountain', 0, f, fountain(f), 12);
+  add('well', 0, 0, well(), 16);
+  add('notice_board', 0, 0, noticeBoard(), 20);
+  add('market_stall', 0, 0, marketStall(), 22);
   for (let f = 0; f < 4; f++) add('wind_chime', 0, f, windChime(f), 16);
   for (let f = 0; f < 2; f++) add('oil_lamp', 0, f, oilLamp(f), 10);
   for (let f = 0; f < 2; f++) add('garden_lantern', 0, f, gardenLantern(f), 10);

@@ -55,6 +55,10 @@ export class World {
     let c = this.chunks.get(k);
     if (c) return c;
     c = new Chunk(cx, cy);
+    // town land (gen_towns.js): drawn by the towns system from the town's plan, so tile and
+    // building changes there never need saving
+    const town = this.gen && this.gen.towns && this.gen.towns.townAt(cx << CHUNK_SHIFT, cy << CHUNK_SHIFT);
+    if (town) c.town = town.id;
     const sv = this.saved.get(k);
     let res = null;
     if (sv) {
@@ -116,7 +120,7 @@ export class World {
     const arr = c[layer];
     if (arr[i] === v) return false;
     arr[i] = v;
-    this.markModified(c);
+    if (!c.town) this.markModified(c);   // a town chunk is redrawn from its plan whenever it loads
     c.rev++;
     if (GROUND_CACHE_LAYERS.has(layer)) {
       c.grev++;
@@ -228,8 +232,9 @@ export class World {
     const s = new Structure(opts.id || this.nextId++, key, x, y, rot);
     if (opts.id && opts.id >= this.nextId) this.nextId = opts.id + 1;
     if (opts.paint) s.paint = opts.paint;
+    if (opts.st) Object.assign(s.st, opts.st);
     this._addStructObj(s);
-    if (!this.activating) this.markModified(this._ch(x, y));
+    if (!this.activating && !this._ch(x, y).town) this.markModified(this._ch(x, y));
     this.events.emit('structAdded', s, opts);
     return s;
   }
@@ -249,7 +254,7 @@ export class World {
   }
   removeStructure(s, opts = {}) {
     if (!this.structs.has(s.id)) return;
-    this.markModified(this._ch(s.x, s.y));
+    if (!this._ch(s.x, s.y).town) this.markModified(this._ch(s.x, s.y));
     this._removeStructObj(s);
     s.removed = true;
     this.events.emit('structRemoved', s, opts);
@@ -265,7 +270,7 @@ export class World {
     }
   }
   // A structure's state changed in a way that must be saved.
-  touchStruct(s) { if (!this.activating && this.structs.has(s.id)) this.markModified(this._ch(s.x, s.y)); }
+  touchStruct(s) { if (!this.activating && this.structs.has(s.id) && !this._ch(s.x, s.y).town) this.markModified(this._ch(s.x, s.y)); }
   _stampStructsInto(c) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const set = this.structsByChunk.get(ckey(c.cx + dx, c.cy + dy));
@@ -303,7 +308,7 @@ export class World {
       }
       for (const p of res.pois || []) {
         const k = p.x + ',' + p.y;
-        if (!this.pois.has(k)) this.pois.set(k, { kind: p.kind, x: p.x, y: p.y, name: p.name || '', found: false });
+        if (!this.pois.has(k)) this.pois.set(k, { kind: p.kind, x: p.x, y: p.y, name: p.name || '', found: false, ...(p.town ? { town: p.town, faction: p.faction } : {}) });
       }
     } finally { this.activating = false; }
   }
