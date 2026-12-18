@@ -995,6 +995,43 @@ if (steps.includes('plans')) {
   const res = { wallPlans: pl.wallPlans === 5, planned: pl.planned === 7, cancelled: pl.cancelled, built: r.walls === 5 && r.crate2 === 'crate_small' && r.left === 0, paid: r.wood === 60 - 10 - 10 };
   console.log('plans checks', JSON.stringify({ ...res, ...r }), Object.values(res).every(Boolean) ? 'ALL OK' : 'PLANS FAIL');
 }
+if (steps.includes('mood')) {
+  // A settler whose bed has a floor, a proper frame and decor round it, who has eaten varied cooked
+  // meals, is happy; the settler window says why, and hovering them names their job and task.
+  // Prints `mood checks ... ALL OK` or `MOOD FAIL`.
+  const md = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, P = g.sys.people;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
+    for (const st of P.settlers) st.removed = true;
+    P.settlers = [];
+    const x0 = Math.floor(p.x) - 5, y0 = Math.floor(p.y) - 5;
+    for (let x = x0; x < x0 + 12; x++) for (let y = y0; y < y0 + 10; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); w.setFloor(x, y, 0); }
+    for (let x = x0 + 1; x < x0 + 8; x++) for (let y = y0 + 1; y < y0 + 7; y++) w.setFloor(x, y, 1);
+    w.addStructure('outpost_flag', x0 + 10, y0 + 8, 0);
+    const bed = w.addStructure('bed', x0 + 3, y0 + 2, 0);
+    for (const [k, dx, dy] of [['potted_plant', 1, 1], ['potted_plant', 5, 1], ['rug', 4, 3], ['chair', 1, 4], ['table', 5, 5], ['bookshelf', 6, 1]]) w.addStructure(k, x0 + dx, y0 + dy, 0);
+    const st = w.entityFactory({ t: 'settler', x: x0 + 8.5, y: y0 + 8.5, joined: true });
+    st.joined = true; st.global = true; st.alwaysActive = true; st.job = 'farm'; st.bedId = bed.id; st.hunger = 90;
+    st.ate = ['bread', 'baked_potato', 'veggie_stew', 'cooked_fish'];
+    w.addEntity(st); P.settlers.push(st);
+    w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+    st.rateHome(g);
+    return { mood: st.mood, parts: st.moodParts().map(([v, t]) => v + ' ' + t), name: st.name };
+  });
+  await page.waitForTimeout(800);
+  // hover them: the hint says their job; click: their window shows the mood and why
+  const [bx, by] = await ev((name) => { const g = window.__melimos.game, c = g.camera, s = g.sys.people.settlers.find((x) => x.name === name); return [(s.x * 16 - c.left) * c.scale / c.dpr, ((s.y - 0.55) * 16 - c.top) * c.scale / c.dpr]; }, md.name);
+  await page.mouse.move(bx, by); await page.waitForTimeout(400);
+  const hint = await ev(() => { const h = document.querySelector('.hint'); return h && !h.classList.contains('hidden') ? h.textContent : ''; });
+  await page.mouse.click(bx, by); await page.waitForTimeout(800);
+  const win = await ev(() => { const p = document.querySelector('.panel'); return p ? p.textContent : ''; });
+  await shot('48-mood');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  const res = { happy: md.mood >= 9, room: md.parts.some((t) => /lovely room|cosy corner/.test(t)), floor: md.parts.some((t) => /real floor/.test(t)), meals: md.parts.some((t) => /varied cooked meals/.test(t)), hint: /\(Farmer/.test(hint), window: /Happy/.test(win) && /lovely room|cosy corner/.test(win) };
+  console.log('mood checks', JSON.stringify({ ...res, mood: md.mood, parts: md.parts, hint }), Object.values(res).every(Boolean) ? 'ALL OK' : 'MOOD FAIL');
+}
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after

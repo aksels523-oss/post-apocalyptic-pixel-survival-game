@@ -44,6 +44,8 @@ const SOFT = new Set(['tall_grass', 'flowers', 'dead_bush', 'reeds', 'mushroom']
 export const PREY = new Set(['boar', 'buck', 'hare']);
 const SEEDS = Object.keys(SEED_TO_CROP).filter((id) => id !== 'flower_seeds' && ITEM[id]);
 const COOKING = HAND_RECIPES.filter((r) => r.at.includes('fire') || r.at.includes('kitchen'));
+// cooked food (what a campfire or kitchen makes): a varied diet of it cheers people up
+export const COOKED = new Set(COOKING.map((r) => r.out).filter((id) => ITEM[id] && ITEM[id].food && ITEM[id].food.hunger));
 
 // ------------------------------------------------------------------ the crates
 export function stockMap(sys) {

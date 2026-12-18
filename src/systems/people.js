@@ -12,7 +12,7 @@ import { BIOMES } from '../data/biomes.js';
 import { NOTES, NOTE, RADIO, SETTLER_NAMES, SETTLER_TRAITS, SETTLER_TRAIT, SETTLER_LINES, TRADER_NAME, TRADER_LINES, TIPS, ENDING } from '../data/lore.js';
 import { characterSprite, settlerSpec, TRADER_SPEC } from '../art/characters.js';
 import { findPath, walkCost } from '../world/path.js';
-import { JOB_LIST, JOB_NAME, defaultJobFor, jobFind, jobDone, preyFor, stockMap } from './jobs.js';
+import { JOB_LIST, JOB_NAME, defaultJobFor, jobFind, jobDone, preyFor, stockMap, COOKED } from './jobs.js';
 import { shoot } from './creatures.js';
 import { placeInfo, ghostKey } from '../game/build.js';
 import { HOUR_SECONDS, CHUNK, CHUNK_SHIFT } from '../config.js';
@@ -94,6 +94,7 @@ export class Settler extends Entity {
     this.homeX = o.homeX ?? (data.home ? data.home.x + 0.5 : this.x); this.homeY = o.homeY ?? (data.home ? data.home.y + 0.5 : this.y);
     this.carry = o.carry && ITEM[o.carry.id] ? o.carry : null;
     this.xp = o.xp && typeof o.xp === 'object' ? { ...o.xp } : {};   // work done per job: skill grows with it
+    this.ate = Array.isArray(o.ate) ? o.ate.filter((id) => ITEM[id]).slice(-6) : [];
     this.persistent = true; this.global = this.joined; this.alwaysActive = this.joined;
     this.down = 0; this.say = ''; this.sayT = 0; this.lastSay = -999; this.task = null; this.taskAge = 0; this.actT = 0;
     this.target = null; this.atkCd = 0; this.atkT = 0; this.path = null; this.workT = 1 + Math.random() * 2; this.scanT = 0; this.eatT = 0;
@@ -111,7 +112,31 @@ export class Settler extends Entity {
     if (now > before) game.toast(`${esc(this.name)} is getting good at the work: ${esc(JOB_NAME[job] || job)} level ${now}.`, { kind: 'good', icon: 'ui:person', time: 3.5 });
   }
   fx(k) { const t = this.traitDef; return (t && t.effect[k]) || 1; }
-  get mood() { const t = this.traitDef; return Math.max(0, Math.min(10, 6 + ((t && t.effect.mood) || 0) + (this.hunger < 20 ? -3 : this.hunger > 60 ? 1 : 0) + (this.bedId ? 1 : -1))); }
+  get mood() { return Math.max(0, Math.min(10, 6 + this.moodParts().reduce((a, [v]) => a + v, 0))); }
+  // what lifts or sinks their mood: [points, why]
+  moodParts() {
+    const t = this.traitDef, out = [];
+    if (t && t.effect.mood) out.push([t.effect.mood, t.effect.mood > 0 ? 'a sunny nature' : 'a grumpy nature']);
+    if (this.hunger < 20) out.push([-3, 'hungry']); else if (this.hunger > 60) out.push([1, 'well fed']);
+    out.push(this.bedId ? [1, 'has a bed'] : [-1, 'no bed']);
+    if (this.homeParts) for (const p of this.homeParts) out.push(p);
+    const ate = this.ate || [], cooked = new Set(ate.filter((id) => COOKED.has(id)));
+    if (cooked.size >= 3) out.push([1, 'varied cooked meals']);
+    else if (ate.length >= 4 && !cooked.size) out.push([-1, 'nothing but raw food']);
+    return out;
+  }
+  // a cosy bed: a proper bed, a floor under it, and decor and furniture near it (checked now and then)
+  rateHome(game) {
+    const w = game.world, b = this.bedId && w.structs.get(this.bedId);
+    if (!b) { this.homeParts = null; return; }
+    const out = [];
+    if ((b.def.comfort || 1) >= 2) out.push([1, 'a proper bed']);
+    let decor = 0;
+    for (const s of w.structsIn(b.x - 4, b.y - 4, b.x + b.w + 3, b.y + b.h + 3)) if (s !== b && !s.removed && (s.def.cat === 'decor' || s.def.cat === 'furniture') && s.def.kind !== 'bed' && !s.inv) decor++;
+    if (decor >= 6) out.push([2, 'a lovely room']); else if (decor >= 3) out.push([1, 'a cosy corner']);
+    if (w.floor(b.x, b.y)) out.push([1, 'a real floor']);
+    this.homeParts = out;
+  }
   speak(game, kind, force = false) {
     const lines = SETTLER_LINES[kind]; if (!lines || !lines.length) return;
     if (!force && game.world.t - this.lastSay < 45) return;
@@ -178,6 +203,7 @@ export class Settler extends Entity {
     // far away (left behind, or the flag moved): walk back, or just turn up if it is far
     const bd = Math.hypot(this.x - base.x, this.y - base.y);
     if (bd > base.r + 40) { this.x = base.x + (Math.random() - 0.5) * 3; this.y = base.y + 1.5; this.path = null; }
+    if ((this.homeT = (this.homeT || 0) - dt) <= 0) { this.homeT = 12; this.rateHome(game); }
     // eat from the outpost's crates
     if (this.hunger < 35 && (this.eatT -= dt) <= 0) {
       this.eatT = 25;
@@ -261,7 +287,7 @@ export class Settler extends Entity {
   }
   toJSON() {
     return { t: 'settler', x: +this.x.toFixed(2), y: +this.y.toFixed(2), hp: Math.round(this.hp), name: this.name, trait: this.trait, spec: this.spec, joined: this.joined,
-      job: this.job, hunger: Math.round(this.hunger), met: this.met, bedId: this.bedId, homeX: +this.homeX.toFixed(1), homeY: +this.homeY.toFixed(1), carry: this.carry, xp: this.xp };
+      job: this.job, hunger: Math.round(this.hunger), met: this.met, bedId: this.bedId, homeX: +this.homeX.toFixed(1), homeY: +this.homeY.toFixed(1), carry: this.carry, xp: this.xp, ate: this.ate || [] };
   }
 }
 
@@ -438,7 +464,8 @@ class People {
       if (v > bv) { bv = v; best = [s, i, f]; }
     }
     if (!best) return 0;
-    const [s, i, f] = best; s.inv.removeAt(i, 1); this.g.world.touchStruct(s);
+    const [s, i, f] = best, id = s.inv.slots[i].id; s.inv.removeAt(i, 1); this.g.world.touchStruct(s);
+    st.ate = [...(st.ate || []).slice(-5), id];
     return Math.min(70, f.hunger * 2.2);
   }
   claim(x, y) { this.claimed.set(x + ',' + y, this.g.world.t + 40); }
@@ -729,7 +756,8 @@ class People {
       test(g, t) {
         const e = t.ent; if (!e || e.removed || (e.kind !== 'settler' && e.kind !== 'trader')) return null;
         if (e.kind === 'trader') return e.leaving ? null : { label: `Trade with ${TRADER_NAME}`, icon: 'ui:trade', reach: 3.2, kind: 'interact', entity: true };
-        return { label: e.joined ? `Talk to ${e.name}` : `Talk to ${e.name} (survivor)`, icon: 'ui:person', reach: 3.2, kind: 'interact', entity: true };
+        const lv = e.joined && e.level ? e.level() : 0;
+        return { label: e.joined ? `${e.name} (${JOB_NAME[e.job] || e.job}${lv ? ' ' + '★'.repeat(lv) : ''}): ${(e.doing || 'taking a break').replace(/^./, (c) => c.toLowerCase())}` : `Talk to ${e.name} (survivor)`, icon: 'ui:person', reach: 3.2, kind: 'interact', entity: true };
       },
       run(g, t) {
         const e = t.ent;
@@ -837,8 +865,11 @@ class People {
           const b = self.base();
           parts.push(h('div', { class: 'dim' }, b ? `Free beds at your outpost: ${Math.max(0, self.bedCapacity() - self.settlers.length)}` : 'You have no outpost flag yet.'));
         } else {
+          st.rateHome(g);
+          const why = st.moodParts().map(([v, t]) => (v > 0 ? '+ ' : '− ') + t).join(', ');
           parts.push(h('div', { class: 'kv' }, h('span', null, 'Doing'), h('span', null, st.doing || 'Taking a break'), h('span', null, 'Food'), h('span', null, st.hunger > 60 ? 'Well fed' : st.hunger > 30 ? 'Peckish' : 'Hungry'),
-            h('span', null, 'Mood'), h('span', null, st.mood >= 7 ? 'Happy' : st.mood >= 4 ? 'Fine' : 'Unhappy'), h('span', null, 'Bed'), h('span', null, st.bedId ? 'Has a bed' : 'No bed')));
+            h('span', null, 'Mood'), h('span', null, (st.mood >= 7 ? 'Happy' : st.mood >= 4 ? 'Fine' : 'Unhappy') + (st.mood >= 7 ? ' (works 10% faster)' : st.mood <= 3 ? ' (works slower)' : '')), h('span', null, 'Bed'), h('span', null, st.bedId ? 'Has a bed' : 'No bed')));
+          parts.push(h('div', { class: 'desc' }, why));
           parts.push(h('h3', null, 'Job'), self.jobPicker(st, panel), h('div', { class: 'desc' }, (JOBS.find((j) => j[0] === st.job) || [])[2] || ''));
           const skills = JOBS.filter(([k]) => st.level(k) > 0).map(([k, n]) => `${n} ${'★'.repeat(st.level(k))}`);
           parts.push(h('div', { class: 'dim' }, skills.length ? 'Skills: ' + skills.join(' · ') : 'Skills grow with the work they do: up to 5 stars, each 8% faster.'));
