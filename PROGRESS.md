@@ -56,6 +56,48 @@ Done and reported (the scheduled task that resumed this work after a usage-limit
       hovering a settler shows name, job, stars and task.
 - [ ] Ideas next: a market stall that sells surplus to the trader; settlers with several jobs by priority.
 
+## In progress: living towns and deeper people (asked for in play, 2026-12-18)
+Asked: "add other settlements with living people in them who are building their own cities and surviving,
+add more lore and options to my npcs and the ones i meet, research the best games of this type and add the
+best features". Chosen in the questions: towns struggle but never die; factions + trust; caravan rides
+between visited friendly towns; extras: romance (cozy, PG, any adult, no gender rules), request boards,
+settler social life, festivals. No children NPCs; lore text uses names or they/them.
+
+Design (keep to it when resuming):
+- Worldgen `src/world/gen_towns.js`: one town site per 384-tile cell (chance by biome) plus a guaranteed
+  first town 200-290 tiles from spawn. Footprint 64x64, chunk aligned (2x2 chunks). The stamp only owns the
+  land (no trees/rocks/ores) and adds a POI {kind:'town'}. Sites skip water, roads, cities and any chunk saved
+  before towns existed (`meta.townBlock`, set on the first load of an older save). POIs and wanderer camps
+  keep clear of towns.
+- Layout (`src/data/towns.js`): per axis lots start at 5,14,23,33,42,51 (8 wide), main roads 31-32,
+  palisade at 2 and 61. The four central lots are the plaza (well, bonfire, request board, market stalls,
+  fountain). Other lots: houses (tent -> cabin -> brick house), fields, orchard, workshop, storehouse, inn,
+  faction special, lookouts in the corners. Pieces are built in plan order; upgrades replace earlier pieces.
+- System `src/systems/towns.js`: town records (lazy, saved in meta.sys.towns; people records only for found
+  towns). Pieces are drawn into loaded chunks quietly (`world.setQuiet`, structures tagged st.town/st.piece)
+  so town chunks stay pristine; drawing is idempotent (reconciles saved chunks too). Terrain growth skips
+  town chunks (`c.town`). Player cannot build, dig or break in a town; harvesting their crops or opening
+  their crates is stealing (trust loss when seen).
+- Daily sim per town: food/wood/stone/metal, population (grows with food and beds, never below 3), build
+  points spent on the next piece, raids from raider camps nearby (break pieces, take stock), repairs.
+  Near the player: townsfolk entities with a day plan (work, lunch, evening at the fire, sleep in their
+  beds), builders raise the current piece tile by tile, raids are fought live.
+- Factions: Green-tenders (farmers), Rootline mechanics (tinkerers), Lamp-keepers (healers, night lamps),
+  Caravan clans (markets). Trust per faction: Hostile < -30 < Wary < 0 < Neutral < 20 < Friendly < 50 <
+  Trusted < 80 < Kin. Market (faction stock, prices by trust; selling materials helps them build),
+  request board (deliver, hunt, clear a raider camp, find a place, help build), caravan rides (fee by
+  distance, by day, Friendly+), festivals every 6-8 days (Harvest Supper, Spark Fair, Lantern Night,
+  Market Day), a world chronicle (journal tab) and radio news.
+- People (#15): backstory (origin, old job, keepsake, lost one, fear, hope), likes for gifts, affinity
+  0-100 (talk daily, gifts, wishes, festivals), talk options (chat, past, the world, news/rumours that mark
+  the map, gift, wish, invite), romance (date at 50, partner at 80 with a bouquet; partners can move in and
+  share your bed), own settlers get the same talk window plus their work tab; settler social life (evening
+  chats, friends, rivals, couples; mood parts).
+- Milestones: M1 worldgen + town drawing + townsfolk + talk + map; M2 daily sim, building, raids, chronicle;
+  M3 trust, market, board, caravans; M4 festivals; M5 people depth and social life; M6 tests, smoke steps
+  (`--steps=towns,...`), build, artifact update, notes. Commit and push after each.
+- [ ] M1  - [ ] M2  - [ ] M3  - [ ] M4  - [ ] M5  - [ ] M6
+
 ## Next steps (in order)
 Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
 kill count, wolf cap, crafting while a menu is open, starter rocks, ore look, real notes pages.
