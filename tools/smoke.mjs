@@ -222,10 +222,10 @@ if (steps.includes('start')) {
     }
     if (!best) return 'none';
     p.x = best[0] + 0.5; p.y = best[1] + 0.5; g.camera.follow(p.x, p.y, 0, true);
-    // a new world puts starter rocks by the spawn: do the same here when rocks in view are few
-    let rocks = count(best[0], best[1], [12, 13]);
-    for (const [dx, dy] of [[3, 2], [5, -2], [-4, 3], [6, 1], [-5, -2]]) {
-      if (rocks >= 3) break;
+    // a new world puts starter rocks by the spawn: do the same here
+    let rocks = 0;
+    for (const [dx, dy] of [[3, 2], [5, -2], [-4, 3], [6, 1], [-5, -2], [2, -3], [-3, -1]]) {
+      if (rocks >= 4) break;
       const x = best[0] + dx, y = best[1] + dy;
       if (!w.obj(x, y) && !w.isWater(x, y) && !w.structAt(x, y) && !w.block(x, y)) { w.setObj(x, y, 12); rocks++; }
     }
@@ -1022,13 +1022,17 @@ if (steps.includes('mood')) {
   });
   await page.waitForTimeout(800);
   // hover them: the hint says their job; click: their window shows the mood and why
+  // stand beside them (a farmer at work wanders off), then hover and click
+  await ev((name) => { const g = window.__melimos.game, p = g.player, s = g.sys.people.settlers.find((x) => x.name === name); s.workT = 999; s.goal = null; s.task = null; p.x = s.x - 1.6; p.y = s.y + 0.2; g.camera.follow(p.x, p.y, 0, true); }, md.name);
+  await page.waitForTimeout(300);
   const [bx, by] = await ev((name) => { const g = window.__melimos.game, c = g.camera, s = g.sys.people.settlers.find((x) => x.name === name); return [(s.x * 16 - c.left) * c.scale / c.dpr, ((s.y - 0.55) * 16 - c.top) * c.scale / c.dpr]; }, md.name);
   await page.mouse.move(bx, by); await page.waitForTimeout(400);
   const hint = await ev(() => { const h = document.querySelector('.hint'); return h && !h.classList.contains('hidden') ? h.textContent : ''; });
-  await page.mouse.click(bx, by); await page.waitForTimeout(800);
+  await page.mouse.click(bx, by);
+  for (let i = 0; i < 30 && !(await ev(() => window.__melimos.game.ui.isOpen('settler'))); i++) await page.waitForTimeout(200);   // (it may walk over first)
   const win = await ev(() => { const p = document.querySelector('.panel'); return p ? p.textContent : ''; });
   await shot('48-mood');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await ev(() => window.__melimos.game.ui.closeAll()); await page.waitForTimeout(200);
   const res = { happy: md.mood >= 9, room: md.parts.some((t) => /lovely room|cosy corner/.test(t)), floor: md.parts.some((t) => /real floor/.test(t)), meals: md.parts.some((t) => /varied cooked meals/.test(t)), hint: /\(Farmer/.test(hint), window: /Happy/.test(win) && /lovely room|cosy corner/.test(win) };
   console.log('mood checks', JSON.stringify({ ...res, mood: md.mood, parts: md.parts, hint }), Object.values(res).every(Boolean) ? 'ALL OK' : 'MOOD FAIL');
 }
@@ -1036,7 +1040,7 @@ if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the
   // sound follows it; something hunting you turns the music tense, and it calms down after
   const A = () => ev(() => { const g = window.__melimos.game, d = window.__melimos.audioDebug(), i = g.weatherInfo(); return { info: i.kind, level: +i.intensity.toFixed(2), wet: i.wet, sound: d.weather, mood: d.wantMood }; });
-  await ev(() => { const g = window.__melimos.game; for (const e of g.world.entities) if (e.kind === 'mob') e.removed = true; g.sys.weather.setWeather('rain'); });
+  await ev(() => { const g = window.__melimos.game; g.ui.closeAll(); g.build.cancel(); for (const e of g.world.entities) if (e.kind === 'mob') e.removed = true; g.sys.weather.setWeather('rain'); });
   await page.waitForTimeout(3000);
   const rain = await A();
   await shot('24-rain');
