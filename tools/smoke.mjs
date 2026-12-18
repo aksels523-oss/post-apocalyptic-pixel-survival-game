@@ -739,7 +739,7 @@ if (steps.includes('lights')) {
     g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
     for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
     const x0 = Math.floor(p.x), y0 = Math.floor(p.y);
-    for (let x = x0 - 2; x <= x0 + 5; x++) for (let y = y0 - 2; y <= y0 + 3; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); }
+    for (let x = x0 - 2; x <= x0 + 5; x++) for (let y = y0 - 2; y <= y0 + 3; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); if (w.isWater(x, y)) w.setGround(x, y, 1); }
     for (const id of ['torch', 'glowcap']) p.inv.remove(id, 999);
     g.giveItem('torch', 5); g.giveItem('glowcap', 3);
     w.t = (22 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
@@ -879,6 +879,7 @@ if (steps.includes('npcs')) {
     return [x0, y0];
   });
   await page.waitForTimeout(1200);
+  await ev(() => { const g = window.__melimos.game; for (const e of g.world.entities) if (e.kind === 'settler' && !e.joined) e.removed = true; });
   np.spawned = await ev(() => window.__melimos.game.sys.people._traveller(window.__melimos.game));
   await page.waitForTimeout(300);
   np.toast = await ev(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent).find((t) => /Woodsmoke/.test(t)) || '');
@@ -946,6 +947,7 @@ if (steps.includes('plans')) {
     for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
     for (const st of P.settlers) st.removed = true;
     P.settlers = []; P.plans = []; P.rebuild = [];
+    for (const s of [...w.structs.values()]) if (s.inv && Math.abs(s.x - p.x) < 50 && Math.abs(s.y - p.y) < 50) w.removeStructure(s);   // only our crate pays
     const x0 = Math.floor(p.x) - 6, y0 = Math.floor(p.y) - 5;
     for (let x = x0; x < x0 + 14; x++) for (let y = y0; y < y0 + 11; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); w.setFloor(x, y, 0); }
     w.addStructure('outpost_flag', x0 + 1, y0 + 8, 0); w.addStructure('bed', x0 + 12, y0 + 7, 0);
