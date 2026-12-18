@@ -9,9 +9,9 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 15: builders, plans, skills; artifact version 1797552629-46aa)
+## Status (checkpoint 16: settler mood; artifact version 1797553334-2f6f)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,builder,plans,weather`
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lights,jobs,npcs,builder,plans,mood,weather`
 (Playwright; screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
 `no console errors`, `ALL OK` on every `... checks` line, `weather ... OK`, and no `START FAIL`.
 
@@ -40,8 +40,7 @@ Outside claude.ai the same file saves to IndexedDB (or localStorage).
 | claude.ai artifact (cloud save, export through the downloads prompt) | `src/save/storage.js`, `src/main.js` | done |
 
 ## In progress: settlement update (asked for in play, 2026-12-17)
-The player asked, and the scheduled task `trig_01AiPHe2GFVbwShRZMsSmivm` (every 2 hours, into this session)
-resumes the work after a usage-limit reset; delete it when everything below is done and reported.
+Done and reported (the scheduled task that resumed this work after a usage-limit reset was deleted).
 - [x] Torches place as a standing torch (returns a torch when picked up); glowcaps plant as the glowing mushroom.
 - [x] Settlers walk through doors and gates (`walkCost` + `opensDoors`, `Controller.openDoor`).
 - [x] Power poles wire to generators and machines, reach 4 tiles, and show their area while placing.
@@ -53,7 +52,9 @@ resumes the work after a usage-limit reset; delete it when everything below is d
 - [x] Builder (mends walls and buildings, rebuilds walls enemies break, builds plans), plan mode (P in build
       mode; `People.plans`, `Build.buildPlan`), Scholar (research without disks), guards on night watch,
       idle settlers help haul, skills 1-5 per job (8% faster per level).
-- [ ] Ideas next: settler happiness from food variety and decor; a market stall that sells surplus.
+- [x] Mood: a proper bed, a floor, decor and furniture near the bed, varied cooked meals (window says why);
+      hovering a settler shows name, job, stars and task.
+- [ ] Ideas next: a market stall that sells surplus to the trader; settlers with several jobs by priority.
 
 ## Next steps (in order)
 Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
