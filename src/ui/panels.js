@@ -266,6 +266,7 @@ export function buildPanel(game) {
       }));
       const tools = h('div', { class: 'row between' },
         h('div', { class: 'row' }, button('Pick-up mode', () => { b.toggleRemove(); ui.close('build'); }, { icon: 'ui:deconstruct', key: 'X' }),
+          button(b.planning ? 'Stop planning' : 'Plan for builders', () => { b.togglePlan(); panel.refresh(); }, { icon: 'ui:build', key: 'P', cls: b.planning ? 'primary' : '' }),
           h('span', { class: 'dim' }, 'Z copies what is under the pointer')),
         h('div', { class: 'row' }, h('span', { class: 'dim' }, 'Paint (brush):'), paints));
       const stored = storageNote(cr);

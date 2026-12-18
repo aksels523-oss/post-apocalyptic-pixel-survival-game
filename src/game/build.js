@@ -1,7 +1,8 @@
 // Building: place structures, walls (blocks) and floors anywhere you like (freeform), drag to place
 // lines (belts auto-rotate along the drag), rotate with R, remove with X (full refund), copy with Z.
 // Placing an item you don't have crafts it from materials automatically (if a station for it has
-// been built). Paint brush recolours paintable things.
+// been built). Paint brush recolours paintable things. Plan mode (P): place plans instead, which
+// the outpost's builders build from the crates (People.plans; Build.buildPlan puts one up).
 import { STRUCT, footprint } from '../data/structures.js';
 import { B, BLOCK_BY_ID } from '../data/blocks.js';
 import { F, FLOOR_BY_ID } from '../data/floors.js';
@@ -23,6 +24,14 @@ export function placeInfo(id) {
   return null;
 }
 
+// The sprite to show a ghost of something about to be placed (or planned) with rotation rot.
+export function ghostKey(info, rot) {
+  if (info.kind === 'structure') return info.def.kind === 'belt' ? `s:${info.key}:${rot}:s:0` : `s:${info.key}:${info.def.rotates || info.def.rotatesFree ? rot : 0}:0`;
+  if (info.kind === 'block') return info.def.door ? `b:${info.key}:h:closed` : `b:${info.key}:0:0`;
+  if (info.kind === 'floor') return `f:${info.key}:0`;
+  return null;
+}
+
 export class Build {
   constructor(game) {
     this.game = game;
@@ -32,6 +41,13 @@ export class Build {
     this.hoverT = null;      // {x,y,ok,reason,info}
     this.dragLast = null;    // last tile placed during a drag
     this.paint = 1;          // paint index for the brush
+    this.planning = false;   // plan mode: clicks leave plans for builders
+  }
+  togglePlan() {
+    const g = this.game;
+    this.planning = !this.planning; this.remove = false;
+    g.sfx('ui_click');
+    g.toast(this.planning ? 'Plan mode: click to plan things for your builders (they build inside the outpost, from the crates). P again to stop.' : 'Plan mode off', { time: this.planning ? 4 : 1.6 });
   }
   // The item being placed (cursor, or a placeable held in the hotbar)
   current() {
@@ -42,7 +58,7 @@ export class Build {
   }
   active() { return this.remove || !!this.current(); }
   select(id) { this.cursor = id; this.remove = false; this.dragLast = null; if (id) this.game.sfx('ui_click'); }
-  cancel() { const had = this.cursor || this.remove; this.cursor = null; this.remove = false; this.dragLast = null; return !!had; }
+  cancel() { const had = this.cursor || this.remove || this.planning; this.cursor = null; this.remove = false; this.planning = false; this.dragLast = null; return !!had; }
   rotate(dir = 1) { this.rot = (this.rot + dir + 4) & 3; this.game.sfx('rotate'); }
   toggleRemove() { this.remove = !this.remove; this.cursor = null; this.game.sfx('ui_click'); }
   count(id) { return this.game.crafting.count(id); }   // the bag plus nearby storage
@@ -59,12 +75,18 @@ export class Build {
     const [w, h] = footprint(info.def, rot);
     return [tx - Math.floor((w - 1) / 2), ty - Math.floor((h - 1) / 2), w, h];
   }
-  check(id, tx, ty, rot = this.rot) {
+  // plan: a plan for builders (no reach or materials needed, but not on top of another plan)
+  check(id, tx, ty, rot = this.rot, plan = this.planning) {
     const g = this.game, w = g.world, p = g.player, info = placeInfo(id);
     if (!info) return { ok: false, reason: 'Not placeable' };
     const [x, y, fw, fh] = this.origin(info, tx, ty, rot);
-    if (Math.hypot(x + fw / 2 - p.x, y + fh / 2 - p.y) > REACH + Math.max(fw, fh) / 2) return { ok: false, reason: 'Too far away', x, y, w: fw, h: fh, info };
-    if (!this.canAfford(id)) return { ok: false, reason: 'Not enough materials', x, y, w: fw, h: fh, info, poor: true };
+    if (plan) {
+      const P = g.sys.people;
+      for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) if (P && P.planAt(x + i, y + j)) return { ok: false, reason: 'Already planned', x, y, w: fw, h: fh, info, same: true };
+    } else {
+      if (Math.hypot(x + fw / 2 - p.x, y + fh / 2 - p.y) > REACH + Math.max(fw, fh) / 2) return { ok: false, reason: 'Too far away', x, y, w: fw, h: fh, info };
+      if (!this.canAfford(id)) return { ok: false, reason: 'Not enough materials', x, y, w: fw, h: fh, info, poor: true };
+    }
     const standing = (cx, cy) => w.near(cx + 0.5, cy + 0.5, 1.2, (e) => !e.removed && e.kind !== 'drop' && e.r && Math.abs(e.x - (cx + 0.5)) < 0.5 + e.r && Math.abs(e.y - (cy + 0.5)) < 0.5 + e.r).length > 0;
     if (info.kind === 'structure') {
       const r = w.canPlace(info.key, x, y, rot, { clearSoft: true, entityCheck: standing });
@@ -99,15 +121,33 @@ export class Build {
     const g = this.game, w = g.world;
     const c = this.check(id, tx, ty, rot);
     if (!c.ok) { if (!quiet) { g.toast(c.reason, { kind: 'bad' }); g.sfx('ui_deny'); } return null; }
+    if (this.planning) {
+      const P = g.sys.people; if (!P) return null;
+      P.addPlan({ id, tx, ty, rot, x: c.x, y: c.y, w: c.w, h: c.h, paint: this.paint });
+      g.sfxAt('ui_click', c.x + 0.5, c.y + 0.5);
+      return { kind: 'plan', x: c.x, y: c.y };
+    }
     if (!this._pay(id)) { if (!quiet) { g.toast('Not enough materials', { kind: 'bad' }); g.sfx('ui_deny'); } return null; }
+    return this._put(c, id, rot, this.paint);
+  }
+  // A builder puts up a plan (already paid for). Returns what was made, or null when it no longer fits.
+  buildPlan(pl) {
+    const P = this.game.sys.people;
+    P.removePlan(pl);                                   // (or it would block itself)
+    const c = this.check(pl.id, pl.tx, pl.ty, pl.rot, true);
+    if (!c.ok) { P.addPlan(pl); return null; }          // something is in the way: keep the plan
+    return this._put(c, pl.id, pl.rot, pl.paint || 0, 'settler');
+  }
+  _put(c, id, rot, paint, by = 'player') {
+    const g = this.game, w = g.world;
     const { info, x, y } = c;
     let made = null;
     if (info.kind === 'structure') {
       // clear soft objects (grass, flowers) under the footprint
       for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) { const od = OBJ_BY_ID[w.obj(x + i, y + j)]; if (od && !od.solid && !od.crop) w.setObj(x + i, y + j, 0); }
-      made = w.addStructure(info.key, x, y, rot, { placedBy: 'player' });
+      made = w.addStructure(info.key, x, y, rot, { placedBy: by });
       if (info.def.station) g.knownStations.add(info.def.station);
-      if (info.def.paint && this.paint > 1) made.paint = 0;
+      if (info.def.paint && paint > 1) made.paint = 0;
     } else if (info.kind === 'block') {
       const od = OBJ_BY_ID[w.obj(x, y)]; if (od) w.setObj(x, y, 0);
       w.setBlock(x, y, info.id, 0);
@@ -123,12 +163,13 @@ export class Build {
     g.sfxAt(info.kind === 'floor' ? 'place_soft' : 'place', x + 0.5, y + 0.5);
     g.fx.burst(x + c.w / 2, y + c.h / 2 + 0.3, '#c8b8a0', 5, { speed: 1.2, z: 1 });
     g.events.emit('built', info, x, y, made);
-    if (this.cursor === id && !this.canAfford(id) && !g.difficulty.freeBuild) { /* keep cursor so the player sees what is missing */ }
     return made;
   }
   // What X/hammer would remove at a tile: { kind, label, run() } or null
   removable(tx, ty) {
     const g = this.game, w = g.world;
+    const pl = g.sys.people && g.sys.people.planAt(tx, ty);
+    if (pl) return { kind: 'plan', pl, s: pl, label: `Cancel the plan (${ITEM[pl.id] ? ITEM[pl.id].name : pl.id})` };
     const s = w.structAt(tx, ty);
     if (s) return { kind: 'structure', s, label: `Pick up ${s.def.name}` };
     const b = w.block(tx, ty);
@@ -140,6 +181,7 @@ export class Build {
   removeAt(tx, ty) {
     const g = this.game, w = g.world, r = this.removable(tx, ty);
     if (!r) return false;
+    if (r.kind === 'plan') { g.sys.people.removePlan(r.pl); g.sfx('ui_click'); return true; }
     if (r.kind === 'structure') {
       const s = r.s;
       for (const inv of s.allInvs()) for (const sl of inv.slots) if (sl) g.giveItem(sl.id, sl.n, sl.d, { silent: true });
@@ -190,7 +232,7 @@ export class Build {
       const r = this.removable(tx, ty);
       this.hoverT = { x: tx, y: ty, w: r && r.s ? r.s.w : 1, h: r && r.s ? r.s.h : 1, ox: r && r.s ? r.s.x : tx, oy: r && r.s ? r.s.y : ty, ok: !!r, reason: r ? r.label : 'Nothing to pick up', remove: true };
       if (input.clicked || (input.mouseDown && this.dragLast && (this.dragLast[0] !== tx || this.dragLast[1] !== ty))) {
-        if (r && this.withinReach(tx, ty)) this.removeAt(tx, ty);
+        if (r && (r.kind === 'plan' || this.withinReach(tx, ty))) this.removeAt(tx, ty);
         this.dragLast = [tx, ty];
       }
       if (input.mouseReleased) this.dragLast = null;
@@ -241,13 +283,10 @@ export class Build {
     if (!info) return;
     if (this.game.sys.factory && this.game.sys.factory.drawPlacing) this.game.sys.factory.drawPlacing(r, t);   // power areas
     ctx.globalAlpha = t.ok ? 0.72 : 0.42;
-    let key = null;
-    if (info.kind === 'structure') key = info.def.kind === 'belt' ? `s:${info.key}:${t.rot}:s:0` : `s:${info.key}:${info.def.rotates || info.def.rotatesFree ? t.rot : 0}:0`;
-    else if (info.kind === 'block') key = info.def.door ? `b:${info.key}:h:closed` : `b:${info.key}:0:0`;
-    else if (info.kind === 'floor') key = `f:${info.key}:0`;
+    const key = ghostKey(info, t.rot);
     if (key && S.has(key)) S.draw(ctx, key, t.x * TILE + r.ox, t.y * TILE + r.oy);
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = t.ok ? '#8fd06a' : '#ff6a5a';
+    ctx.strokeStyle = t.ok ? (this.planning ? '#48d8c8' : '#8fd06a') : '#ff6a5a';
     ctx.lineWidth = 1;
     ctx.strokeRect(t.x * TILE + r.ox + 0.5, t.y * TILE + r.oy + 0.5, t.w * TILE - 1, t.h * TILE - 1);
     // direction arrow for rotatable things
@@ -262,8 +301,9 @@ export class Build {
   }
   bannerInfo() {
     const id = this.current();
-    if (this.remove) return { key: 'remove', parts: [icon('ui:deconstruct', 2), h('span', null, 'Pick-up mode: click what you built to take it back'), h('kbd', null, 'X'), h('span', { class: 'dim' }, 'exit')] };
-    if (!id) return null;
+    if (this.remove) return { key: 'remove', parts: [icon('ui:deconstruct', 2), h('span', null, 'Pick-up mode: click what you built to take it back, or a plan to cancel it'), h('kbd', null, 'X'), h('span', { class: 'dim' }, 'exit')] };
+    if (!id) return this.planning ? { key: 'plan-none', parts: [icon('ui:build', 2), h('span', null, 'Plan mode: pick something in the build menu (B)'), h('kbd', null, 'P'), h('span', { class: 'dim' }, 'stop planning')] } : null;
+    if (this.planning) return { key: 'plan:' + id + ':' + this.rot, parts: [icon(S.has('i:' + id) ? 'i:' + id : null, 2), h('span', null, 'Planning ' + ITEM[id].name), h('span', { class: 'dim' }, 'builders build it from the crates'), h('kbd', null, 'P'), h('span', { class: 'dim' }, 'stop'), h('kbd', null, 'Esc'), h('span', { class: 'dim' }, 'done')] };
     const info = placeInfo(id);
     const n = this.count(id);
     const rotHint = info && info.kind === 'structure' && (info.def.rotates || info.def.rotatesFree);

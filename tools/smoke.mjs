@@ -471,7 +471,11 @@ if (steps.includes('pay')) {
   // a gun turret with 20 bullets against three raiders in the open: 4 hits each, 2 shots a bullet
   const tur = await ev(async ([X, Y]) => {
     const g = window.__melimos.game, w = g.world;
-    const tx = X - 6, ty = Y + 7; const t = w.addStructure('turret_gun', tx, ty, 0); t.ins.add('bullet', 20);
+    const tx = X - 6, ty = Y + 7;
+    // open ground between them, and settlers out of the way (raiders go for whoever they meet)
+    for (let yy = ty - 5; yy <= ty + 5; yy++) for (let xx = tx - 9; xx <= tx + 1; xx++) { w.setObj(xx, yy, 0); w.setBlock(xx, yy, 0); const s0 = w.structAt(xx, yy); if (s0) w.removeStructure(s0); }
+    for (const st of g.sys.people.settlers) { st.x = X + 30; st.y = Y - 20; st.path = null; }
+    const t = w.addStructure('turret_gun', tx, ty, 0); t.ins.add('bullet', 20);
     const made = [];
     for (let i = 0; i < 3; i++) { const m = w.entityFactory({ t: 'raider', x: tx - 7, y: ty - 3 + i * 3 }); m.persistent = false; m.raid = { x: tx + 0.5, y: ty + 0.5 }; w.addEntity(m); made.push(m); }
     const t0 = performance.now();
@@ -669,8 +673,9 @@ if (steps.includes('doors')) {
     dr.settlerInfo = { inBed, opened, jump: +jump.toFixed(2), doing: last && last.doing };
     await shot('36-doors-settler');
     // the player: click a tile inside the room
-    await ev(() => { const g = window.__melimos.game, w = g.world; w.t = (12 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; });
-    await page.waitForTimeout(1500);   // the door shuts behind them
+    // the settler leaves the stage (at noon they would walk out through the door); the door shuts
+    await ev(() => { const g = window.__melimos.game, w = g.world, P = g.sys.people; for (const st of P.settlers) st.removed = true; P.settlers = []; w.t = (12 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; });
+    await page.waitForTimeout(1500);
     const shut = await ev((d) => !window.__melimos.game.world.doorOpen(d[0], d[1]), room.door);
     await hold(null);
     await clickTile(room.rx + 3, room.ry + 2, 200);
@@ -929,6 +934,66 @@ if (steps.includes('builder')) {
   await shot('45-builder');
   const res = { queued: bt.queued === 1, mended: b.crack === 0, rebuilt: b.rebuilt === 20 && b.walls <= 2,   /* (the broken wall's own drop may be hauled into the crate first) */ repaired: /^(\d+)\/\1$/.test(b.crateHp || '') };
   console.log('builder checks', JSON.stringify({ ...res, ...b }), Object.values(res).every(Boolean) ? 'ALL OK' : 'BUILDER FAIL');
+}
+if (steps.includes('plans')) {
+  // Plan mode with the real mouse: B, pick a wooden wall, P, drag a line of five; a crate planned
+  // too. The outpost's builder builds them from the wood in a crate. Pick-up mode cancels a plan.
+  // Prints `plans checks ... ALL OK` or `PLANS FAIL`.
+  const pt = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, P = g.sys.people;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    for (const s of [...w.structs.values()]) if (s.def.kind === 'flag') w.removeStructure(s);
+    for (const st of P.settlers) st.removed = true;
+    P.settlers = []; P.plans = []; P.rebuild = [];
+    const x0 = Math.floor(p.x) - 6, y0 = Math.floor(p.y) - 5;
+    for (let x = x0; x < x0 + 14; x++) for (let y = y0; y < y0 + 11; y++) { w.setObj(x, y, 0); const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setBlock(x, y, 0); w.setFloor(x, y, 0); }
+    w.addStructure('outpost_flag', x0 + 1, y0 + 8, 0); w.addStructure('bed', x0 + 12, y0 + 7, 0);
+    const crate = w.addStructure('crate_large', x0 + 4, y0 + 8, 0); crate.inv.add('wood', 60);
+    const st = w.entityFactory({ t: 'settler', x: x0 + 8.5, y: y0 + 9.5, joined: true });
+    st.joined = true; st.global = true; st.alwaysActive = true; st.job = 'build';
+    w.addEntity(st); P.settlers.push(st);
+    for (let i = 0; i < p.inv.size; i++) p.inv.slots[i] = null;
+    p.inv.changed();
+    w.t = (10 - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840;
+    return { x0, y0, crate: crate.id };
+  });
+  await page.waitForTimeout(400);
+  const pl = {};
+  await page.keyboard.press('KeyB'); await page.waitForTimeout(400);
+  await page.locator('.panel .tab', { hasText: 'Walls' }).first().click(); await page.waitForTimeout(300);
+  await ev(() => { const c = [...document.querySelectorAll('.panel .card')].find((c) => /^Wooden wall/.test(c.textContent)); if (c) c.click(); });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('KeyP'); await page.waitForTimeout(200);
+  const [ax, ay] = await tileXY(pt.x0 + 3, pt.y0 + 3), [bx2, by2] = await tileXY(pt.x0 + 7, pt.y0 + 3);
+  await page.mouse.move(ax, ay); await page.waitForTimeout(80); await page.mouse.down(); await page.waitForTimeout(80);
+  for (let k = 1; k <= 8; k++) { await page.mouse.move(ax + (bx2 - ax) * k / 8, ay); await page.waitForTimeout(60); }
+  await page.mouse.up(); await page.waitForTimeout(200);
+  pl.wallPlans = await ev(() => window.__melimos.game.sys.people.plans.filter((p) => p.id === 'wall_wood').length);
+  // a crate, planned with a click
+  await ev(() => window.__melimos.game.build.select('crate_small'));
+  await clickTile(pt.x0 + 9, pt.y0 + 5, 300);
+  // one more wall plan, then cancel it in pick-up mode
+  await ev(() => window.__melimos.game.build.select('wall_wood'));
+  await clickTile(pt.x0 + 3, pt.y0 + 6, 300);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  pl.planned = await ev(() => window.__melimos.game.sys.people.plans.length);
+  await shot('46-plans');
+  await page.keyboard.press('KeyX'); await page.waitForTimeout(150);
+  await clickTile(pt.x0 + 3, pt.y0 + 6, 300);
+  await page.keyboard.press('KeyX'); await page.waitForTimeout(150);
+  pl.cancelled = (await ev(() => window.__melimos.game.sys.people.plans.length)) === pl.planned - 1;
+  await ev(() => { window.__melimos.game.timeScale = 6; });
+  await page.waitForTimeout(15000);
+  const r = await ev(([x0, y0, cid]) => {
+    const g = window.__melimos.game, w = g.world; g.timeScale = 1;
+    const walls = [3, 4, 5, 6, 7].filter((i) => w.block(x0 + i, y0 + 3) === 20).length;
+    const crate2 = w.structAt(x0 + 9, y0 + 5);
+    return { walls, crate2: crate2 ? crate2.key : null, left: g.sys.people.plans.length, wood: w.structs.get(cid).inv.count('wood'), doing: g.sys.people.settlers[0].doing };
+  }, [pt.x0, pt.y0, pt.crate]);
+  await shot('47-plans-built');
+  const res = { wallPlans: pl.wallPlans === 5, planned: pl.planned === 7, cancelled: pl.cancelled, built: r.walls === 5 && r.crate2 === 'crate_small' && r.left === 0, paid: r.wood === 60 - 10 - 10 };
+  console.log('plans checks', JSON.stringify({ ...res, ...r }), Object.values(res).every(Boolean) ? 'ALL OK' : 'PLANS FAIL');
 }
 if (steps.includes('weather')) {
   // weather has to build up at normal speed (it once only started while sleeping sped time up), and the

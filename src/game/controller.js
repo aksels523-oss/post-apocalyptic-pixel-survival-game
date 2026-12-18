@@ -38,6 +38,7 @@ export class Controller {
     if (inp.hit('zoomOut')) g.camera.zoomBy(-1);
     if (inp.hit('rotate')) g.build.rotate(inp.held('sprint') ? -1 : 1);
     if (inp.hit('deconstruct')) g.build.toggleRemove();
+    if (inp.hit('plan')) g.build.togglePlan();
 
     // ---- pointer -> hovered tile
     let tx = null, ty = null, px = 0, py = 0;

@@ -14,6 +14,7 @@ import { characterSprite, settlerSpec, TRADER_SPEC } from '../art/characters.js'
 import { findPath, walkCost } from '../world/path.js';
 import { JOB_LIST, JOB_NAME, defaultJobFor, jobFind, jobDone, preyFor, stockMap } from './jobs.js';
 import { shoot } from './creatures.js';
+import { placeInfo, ghostKey } from '../game/build.js';
 import { HOUR_SECONDS, CHUNK, CHUNK_SHIFT } from '../config.js';
 import { START_HOUR } from '../world/world.js';
 import { S } from '../art/core.js';
@@ -338,6 +339,7 @@ class People {
     this.trader = { next: d.trader ? d.trader.next : 2, visit: d.trader ? d.trader.visit : null };
     this.radioT = HOUR_SECONDS * 0.5; this.wanderDay = d.wanderDay || 4; this.goalT = 0.5; this.bubbles = new Map(); this.ended = !!(game.flags && game.flags.ending);
     this.settlers = []; this.rebuild = (d.rebuild || []).filter((r) => r && Number.isFinite(r.x) && r.key);
+    this.plans = (d.plans || []).filter((p) => p && ITEM[p.id] && placeInfo(p.id) && Number.isFinite(p.x) && Number.isFinite(p.tx));
     for (const s of game.world.structs.values()) this._track(s);
     for (const sj of d.settlers || []) {
       const s = new Settler({ ...sj, joined: true });
@@ -388,11 +390,16 @@ class People {
       settlers: this.settlers.filter((s) => !s.removed && s.joined).map((s) => s.toJSON()),
       trader: { next: this.trader.next, visit: v ? { spot: v.spot, until: v.until, stock: v.stock } : null },
       built: [...this.built], seen: [...this.seen], done: [...this.done], notes: this.notes, heard: [...this.heard], log: this.log.slice(-40),
-      healed: this.healed, wanderDay: this.wanderDay, rebuild: this.rebuild,
+      healed: this.healed, wanderDay: this.wanderDay, rebuild: this.rebuild, plans: this.plans,
     };
   }
   _track(s) { const k = s.def.kind; if (this.kinds[k]) this.kinds[k].add(s); }
   _built(key) { this.built.add(key); }
+
+  // ---------------------------------------------------------------- plans (for builders)
+  addPlan(p) { this.plans.push({ id: p.id, tx: p.tx, ty: p.ty, rot: p.rot || 0, x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, paint: p.paint || 0 }); if (this.plans.length > 600) this.plans.shift(); }
+  planAt(x, y) { for (const p of this.plans) if (x >= p.x && y >= p.y && x < p.x + p.w && y < p.y + p.h) return p; return null; }
+  removePlan(p) { this.plans = this.plans.filter((q) => q !== p); }
 
   // ---------------------------------------------------------------- base helpers
   base() {
@@ -749,6 +756,17 @@ class People {
   }
   drawOverlay(r) {
     const g = this.g, cam = g.camera; if (!this.bubbleBox || !cam) return;
+    // plans: faint ghosts with a teal outline (drawn after lighting: visible at night)
+    if (this.plans.length) {
+      const c = r.ctx, x0 = cam.left / 16 - 3, y0 = cam.top / 16 - 3, x1 = x0 + cam.vw / 16 + 6, y1 = y0 + cam.vh / 16 + 8;
+      c.lineWidth = 1; c.strokeStyle = 'rgba(72,216,200,0.85)';
+      for (const p of this.plans) {
+        if (p.x > x1 || p.y > y1 || p.x + p.w < x0 || p.y + p.h < y0) continue;
+        const info = placeInfo(p.id), key = info && ghostKey(info, p.rot);
+        c.globalAlpha = 0.38; if (key && S.has(key)) S.draw(c, key, p.x * 16 + r.ox, p.y * 16 + r.oy); c.globalAlpha = 1;
+        c.strokeRect(p.x * 16 + r.ox + 0.5, p.y * 16 + r.oy + 0.5, p.w * 16 - 1, p.h * 16 - 1);
+      }
+    }
     const live = new Set();
     for (const e of g.world.entities) {
       if (!(e.sayT > 0) || !e.say || e.removed || e.inBed) continue;
@@ -862,11 +880,14 @@ class People {
     if (count.farm && !seeds) hints.push('Farmers need seeds in a crate.');
     if (count.cook && !has('fire') && !has('kitchen')) hints.push('Cooks need a campfire or kitchen stove at the outpost.');
     if (count.craft && !has('workbench') && !has('loom')) hints.push('Crafters work faster with a workbench or loom at the outpost.');
+    if (this.plans.length && !count.build) hints.push(`${this.plans.length} plan${this.plans.length > 1 ? 's' : ''} waiting: give someone the Builder job.`);
     if (people.length > 1 && !count.farm && !count.hunt && meals + raw < people.length * 4) hints.push('Food is low: give someone the Farmer or Hunter job.');
     const jobs = JOBS.filter(([k]) => count[k]).map(([k, nm]) => `${nm} ${count[k]}`).join(' · ');
     return h('div', { class: 'col', style: { gap: '2px' } },
       h('div', null, h('span', { class: 'dim' }, 'Jobs: '), jobs || 'none'),
       h('div', null, h('span', { class: 'dim' }, 'In the crates: '), `${meals} meals, ${raw} raw food, ${seeds} seeds, ${n('wood')} wood, ${n('stone')} stone`),
+      this.plans.length ? h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, h('span', null, h('span', { class: 'dim' }, 'Plans waiting: '), String(this.plans.length)),
+        button('Clear all plans', () => { this.plans = []; g.sfx('ui_click'); g.ui.close('colony'); g.ui.open(this.colonyPanel()); }, { cls: 'small' })) : null,
       ...hints.map((t) => h('div', { class: 'bad' }, t)));
   }
   colonyPanel() {

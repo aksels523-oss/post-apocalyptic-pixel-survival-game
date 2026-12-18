@@ -5,7 +5,7 @@ export const DEFAULT_BINDINGS = {
   sprint: ['ShiftLeft', 'ShiftRight'],
   interact: ['KeyE'], attack: ['Space'], eat: ['KeyF'],
   inventory: ['Tab', 'KeyI'], build: ['KeyB'], craft: ['KeyC'], rotate: ['KeyR'], deconstruct: ['KeyX'],
-  pipette: ['KeyZ'], drop: ['KeyG'], research: ['KeyT'], journal: ['KeyJ'], map: ['KeyM'], colony: ['KeyK'],
+  pipette: ['KeyZ'], plan: ['KeyP'], drop: ['KeyG'], research: ['KeyT'], journal: ['KeyJ'], map: ['KeyM'], colony: ['KeyK'],
   mute: ['KeyN'], dim: ['KeyL'], help: ['KeyH'], pause: ['Escape'], panic: ['Backquote'],
   prev: ['KeyQ'], zoomIn: ['Equal', 'NumpadAdd', 'BracketRight'], zoomOut: ['Minus', 'NumpadSubtract', 'BracketLeft'],
   hot1: ['Digit1'], hot2: ['Digit2'], hot3: ['Digit3'], hot4: ['Digit4'], hot5: ['Digit5'],
