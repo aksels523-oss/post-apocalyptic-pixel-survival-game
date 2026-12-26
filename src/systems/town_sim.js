@@ -147,8 +147,8 @@ export function resolveRaid(rec, plan, d, camp, strength, help = 0, out = []) {
   return out;
 }
 function leave(rec, r, d, out) {
-  // never the elder; the newest arrivals give up first
-  const cand = rec.people.filter((p) => p.r !== 'elder' && !p.stay).sort((a, b) => b.d - a.d);
+  // never the elder, nor anyone you have become friends with (bonds.js); the newest arrivals give up first
+  const cand = rec.people.filter((p) => p.r !== 'elder' && !p.stay && !(p.b && (p.b.rom || p.b.a >= 30))).sort((a, b) => b.d - a.d);
   if (!cand.length) return null;
   const p = cand[Math.min(cand.length - 1, r.int(0, 1))];
   rec.people.splice(rec.people.indexOf(p), 1);

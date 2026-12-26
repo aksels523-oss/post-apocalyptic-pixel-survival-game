@@ -8,7 +8,8 @@ import { Audio, audioDebug } from './engine/audio.js';
 import { Input } from './engine/input.js';
 import { Loop } from './engine/loop.js';
 import { Game } from './game/game.js';
-import { UI, h, esc } from './ui/ui.js';
+import { UI, h, esc, itemName } from './ui/ui.js';
+import { bioOf } from './game/bonds.js';
 import { Hud } from './ui/hud.js';
 import { TitleScreen } from './ui/title.js';
 import { DEFAULT_SETTINGS, pausePanel, settingsPanel, helpPanel, wardrobePanel, buildNotesPage } from './ui/menus.js';
@@ -330,7 +331,7 @@ async function boot() {
   if (bootEl) bootEl.remove();
   await title.show();
   // debugging handle for tests (no secrets here: the game object only)
-  window.__melimos = { app, game, S, audioDebug };
+  window.__melimos = { app, game, S, audioDebug, itemName, bonds: { bioOf } };
 }
 
 boot().catch((e) => {

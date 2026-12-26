@@ -50,4 +50,5 @@ export const CHRONICLE = {
   raid_helped: ['You helped {town} drive off the raiders of {camp}.', 'With your help, {town} beat back {camp}.'],
   repaired: ['{town} repaired {what}.'],
   festival: ['{town} held its {what}.'],
+  moved: ['{name} left {town} to live at your outpost.', '{name} packed up at {town} and moved to your outpost.'],
 };

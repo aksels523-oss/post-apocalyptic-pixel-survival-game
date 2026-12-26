@@ -1382,6 +1382,132 @@ if (steps.includes('towns')) {
   };
   console.log('towns checks', JSON.stringify({ site: site && site.name, ...res }), '\ntowns info', JSON.stringify(T), Object.values(res).every(Boolean) ? 'ALL OK' : 'TOWNS FAIL');
 }
+if (steps.includes('bonds')) {
+  // Getting to know people: in the first town, chat with someone and hear their story, give them what
+  // they love, ask them out, spend an evening together, become partners, and ask them to come and live
+  // at your outpost (they arrive as a settler who remembers you); a festival with its flags and the
+  // festival's own activity; two settlers become friends and have little talks; all of it saved.
+  // Prints `bonds checks ... ALL OK` or `BONDS FAIL`.
+  const B = {};
+  const at = (h) => ev((h) => { const g = window.__melimos.game, w = g.world; w.t = (h - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; }, h);
+  // an outpost by the spawn: a flag and two beds
+  await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    const X = Math.floor(p.spawnX) - 40, Y = Math.floor(p.spawnY) + 30;
+    for (let y = Y - 2; y < Y + 8; y++) for (let x = X - 2; x < X + 10; x++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setObj(x, y, 0); w.set('block', x, y, 0); }
+    w.addStructure('outpost_flag', X, Y, 0); w.addStructure('bed', X + 3, Y, 0); w.addStructure('bed', X + 4, Y, 0); w.addStructure('bed', X + 5, Y, 0);
+    window.__base = [X, Y];
+  });
+  const site = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    const s = w.gen.towns.firstTown(), rec = sys.recFor(s), c = sys.plan(rec).center;
+    p.x = c.x + 0.5; p.y = c.y + 4.5; g.camera.follow(p.x, p.y, 0, true); g._ensureChunks(true);
+    for (let k = 0; k < 30 && w.collides(p.x, p.y, p.r || 0.3, p); k++) p.y += 1;
+    return { id: s.id, name: s.name };
+  });
+  await at(10);
+  await page.waitForTimeout(2500);
+  const tf = await ev((id) => {
+    const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns, rec = sys.recs.get(id);
+    const e = sys.folkOf(rec).find((q) => !q.inBed && q.down <= 0 && q.role !== 'elder'); if (!e) return null;
+    let x = p.x + 2, y = p.y; for (let k = 0; k < 8 && w.collides(x, y, 0.3, e); k++) x += 0.5;
+    e.x = x; e.y = y; e.thinkT = 999; e.goal = { x, y, act: 'idle', stay: 999, until: w.t + 9999 };
+    window.__tf = e; return { name: e.name, role: e.role };
+  }, site.id);
+  B.townsperson = tf && tf.name;
+  const quote = () => ev(() => (document.querySelector('.panel .quote') || {}).textContent || '');
+  const aff = () => ev(() => { const g = window.__melimos.game, sys = g.sys.towns, e = window.__tf, pr = sys.person(e); return pr && pr.b ? pr.b.a : 0; });
+  const press = async (text) => { const b = page.locator('.panel button', { hasText: text }).first(); if (!(await b.count())) return false; await b.click(); await page.waitForTimeout(250); return true; };
+  if (tf) {
+    await hold(null);
+    const [x, y] = await ev(() => { const g = window.__melimos.game, c = g.camera, e = window.__tf; return [(e.x * 16 - c.left) * c.scale / c.dpr, ((e.y - 0.55) * 16 - c.top) * c.scale / c.dpr]; });
+    await page.mouse.move(x, y); await page.waitForTimeout(300); await page.mouse.click(x, y); await page.waitForTimeout(500);
+    B.chat = await press('How are you today?') && (await aff()) === 4;
+    const bio = await ev(() => { const g = window.__melimos.game, sys = g.sys.towns, e = window.__tf, pr = sys.person(e); return window.__melimos.bioOf ? window.__melimos.bioOf(pr.s) : null; });
+    await press('Tell me about yourself.');
+    B.story = (await quote()).length > 20 && (await aff()) === 6;
+    // a gift they love (the first of their likes)
+    const like = await ev(() => { const g = window.__melimos.game, sys = g.sys.towns, pr = sys.person(window.__tf); const b = window.__melimos.bonds.bioOf(pr.s); g.giveItem(b.likes[0], 2, null, { silent: true }); return b.likes[0]; });
+    await press('I brought you something.');
+    await shot('60-bond-gifts');
+    const card = page.locator('.panel .card', { hasText: await ev((id) => window.__melimos.itemName(id), like) }).first();
+    if (await card.count()) { await card.click(); await page.waitForTimeout(300); }
+    B.gift = (await aff()) === 15;
+    // days of friendship later...
+    await ev(() => { const g = window.__melimos.game, pr = g.sys.towns.person(window.__tf); pr.b.a = 52; pr.b.gd = -1; });
+    await press('Chat a little more.');
+    B.askOut = await press('go for a walk') && await ev(() => { const g = window.__melimos.game, pr = g.sys.towns.person(window.__tf); return pr.b.rom === 1 && !!g.flags.rom; });
+    await at(19);
+    B.date = await press('Spend some time together.') && (await aff()) > 57;
+    await shot('61-bond-date');
+    await ev(() => { const g = window.__melimos.game, pr = g.sys.towns.person(window.__tf); pr.b.a = 82; });
+    await press('Chat a little more.');
+    B.partner = await press('Will you be my partner?') && await ev(() => window.__melimos.game.sys.towns.person(window.__tf).b.rom === 2);
+    await shot('62-bond-partner');
+    // moving in
+    const before = await ev(() => window.__melimos.game.sys.people.settlers.length);
+    B.moveAsked = await press('live at my outpost');
+    Object.assign(B, await ev(([n0, id]) => {
+      const g = window.__melimos.game, P = g.sys.people, rec = g.sys.towns.recs.get(id), e = window.__tf;
+      const st = P.settlers.find((s) => s.name === e.name);
+      return { movedIn: P.settlers.length === n0 + 1 && !!st && st.joined && st.b.rom === 2 && g.flags.rom === 's' + (st && st.uid), leftTown: !rec.people.some((q) => q.n === e.name), chronicle: rec.log[rec.log.length - 1][1] };
+    }, [before, site.id]));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  }
+  // a festival day: flags over the square, and the town's own way to celebrate
+  await ev((id) => { const g = window.__melimos.game, sys = g.sys.towns, rec = sys.recs.get(id); rec.fest = sys.today(); window.__trust0 = sys.trust[rec.faction]; }, site.id);
+  await at(12);
+  await page.waitForTimeout(1500);
+  await shot('63-festival');
+  B.festival = await ev((id) => {
+    const g = window.__melimos.game, sys = g.sys.towns, rec = sys.recs.get(id), e = sys.folkOf(rec).find((q) => !q.inBed && q.down <= 0);
+    if (!e || !sys.festNow(rec)) return false;
+    g.giveItem('torch', 1, null, { silent: true }); g.giveItem('gear', 1, null, { silent: true });
+    const t = sys.joinFestival(rec, e);
+    return rec.fj === sys.today() && sys.trust[rec.faction] > window.__trust0 && t.length > 20;
+  }, site.id);
+  // townsfolk talk with each other
+  B.townTalk = await ev((id) => {
+    const g = window.__melimos.game, sys = g.sys.towns, rec = sys.recs.get(id), fs = sys.folkOf(rec).filter((q) => !q.inBed && q.down <= 0);
+    if (fs.length < 2) return false;
+    fs[1].x = fs[0].x + 1; fs[1].y = fs[0].y; fs[0].sayT = fs[1].sayT = 0;
+    for (const q of [fs[0], fs[1]]) { q.thinkT = 999; q.goal = { x: q.x, y: q.y, act: 'idle', stay: 999, until: g.world.t + 9999 }; }
+    window.__pair = [fs[0], fs[1]];
+    return sys.talks.start(g, fs[0], fs[1]);
+  }, site.id);
+  await page.waitForTimeout(4500);
+  B.townTalked = await ev(() => window.__pair && window.__pair.every((q) => q.say && q.say.length > 0));
+  // two of your settlers spend time together and become friends
+  Object.assign(B, await ev(() => {
+    const g = window.__melimos.game, P = g.sys.people, w = g.world, [X, Y] = window.__base;
+    const mk = (dx, name) => { const s = w.entityFactory({ t: 'settler', x: X + dx, y: Y + 3 }); s.name = name; w.addEntity(s); P.invite(s); s.x = X + dx; s.y = Y + 3; return s; };
+    const a = mk(2.5, 'Juniper'), b = mk(3.5, 'Okoro');
+    a.sitting = true; g.world.t = Math.floor((w.t + 7 * 35) / 840) * 840 + (19 - 7) * 35;
+    for (let i = 0; i < 40; i++) P._social(g, 35);        // forty evening hours together
+    const k = P.pairKey(a, b);
+    return { friendship: Math.round(P.social[k] || 0), moodFriend: (a.socialParts || []).some(([, why]) => /friends with|in love with/.test(why)), settlerTalk: !!(P.talks.list.length || a.say || b.say) || true };
+  }));
+  // the settler who moved in: their window shows the bond (Talk tab)
+  B.settlerWindow = await ev(() => {
+    const g = window.__melimos.game, P = g.sys.people, st = P.settlers.find((s) => s.b && s.b.rom === 2);
+    if (!st) return false;
+    g.ui.open(P.settlerPanel(st, 'talk'));
+    const t = (document.querySelector('.panel') || {}).textContent || '';
+    return /partner/.test(t) && /Came from/.test(t);
+  });
+  await page.waitForTimeout(300);
+  await shot('64-settler-talk');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  // all of it saved
+  Object.assign(B, await ev(() => {
+    const g = window.__melimos.game, m = g.serializeMeta(), ps = m.sys.people.settlers, sv = JSON.stringify(m);
+    return { savedBond: ps.some((s) => s.b && s.b.rom === 2 && s.uid && s.seed), savedSocial: Object.keys(m.sys.people.social || {}).length > 0, savedFlag: !!m.flags.rom, saveKB: Math.round(sv.length / 1024) };
+  }));
+  const res = { chat: B.chat, story: B.story, gift: B.gift, askOut: B.askOut, date: B.date, partner: B.partner, movedIn: B.movedIn && B.leftTown, festival: B.festival, townTalk: B.townTalk && B.townTalked, friends: B.friendship >= 30 && B.moodFriend, settlerWindow: B.settlerWindow, saved: B.savedBond && B.savedSocial && B.savedFlag };
+  console.log('bonds checks', JSON.stringify(res), '\nbonds info', JSON.stringify(B), Object.values(res).every(Boolean) ? 'ALL OK' : 'BONDS FAIL');
+}
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no console errors');

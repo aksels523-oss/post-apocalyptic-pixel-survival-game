@@ -8,6 +8,7 @@ import { ITEM } from '../data/items.js';
 import { FACTIONS, ROLES, TRUST_LEVELS, FESTIVALS, trustLevel } from '../data/towns.js';
 import { ROLE_LINES } from '../data/townlore.js';
 import { townStats } from '../systems/town_sim.js';
+import { bondBlock, giftBlock } from './bond_ui.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length) % a.length];
 const FINE = 40;
@@ -44,31 +45,45 @@ function payFine(sys, rec) {
 // ---------------------------------------------------------------- talking to someone in town
 export function talkPanel(sys, e) {
   const g = sys.g, rec = sys.recs.get(e.town), f = FACTIONS[rec.faction];
-  let said = e.say || sys.greeting(e);
+  let said = e.say || sys.greeting(e), narr = false, mode = 'talk', gain = 0;
+  const person = sys.person(e);
   const panel = {
     id: 'talk', title: e.name, icon: 'ui:person',
     build() {
+      if (!person || !rec.people.includes(person)) return h('p', { class: 'dim' }, `${e.name} has gone.`);
       const role = ROLES[e.role] || { name: 'Townsperson', desc: '' };
       const lv = sys.level(rec.faction), hostile = lv.key === 'hostile';
+      const who = sys.whoOf(rec, person, e);
       const head = h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, portrait(e.spec, 3),
         h('div', { class: 'col', style: { gap: '2px' } }, h('b', null, e.name), h('div', null, `${role.name} of ${rec.name}`),
           h('div', { class: 'desc' }, role.desc), h('div', { class: 'dim' }, `${f.name} · you are ${lv.name.toLowerCase()} with them`)));
-      const say = (t) => { said = t; e.say = t; e.sayT = 4; panel.refresh(); };
-      const opts = h('div', { class: 'talk-opts' });
-      const opt = (label, fn, o = {}) => opts.append(button(label, fn, { cls: 'small', ...o }));
+      const say = (t, n = false, gn = 0) => { if (t) { said = t; narr = n; if (!n) { e.say = t; e.sayT = 4; } } gain = gn; mode = 'talk'; panel.refresh(); };
+      const quote = h('div', { class: 'quote' + (narr ? ' dim' : '') }, narr ? said : '\u201c' + said + '\u201d');
       if (hostile) {
-        opt(`I want to make amends. (pay a fine of ${FINE} scrip)`, () => { if (payFine(sys, rec)) say('Fine. We will see if you mean it.'); });
-      } else {
-        opt('What do you do here?', () => say(pick(ROLE_LINES[e.role] || ROLE_LINES.gatherer)));
-        opt(`Tell me about ${rec.name}.`, () => say(sys.aboutTown(rec)));
-        opt('Heard any news?', () => say(sys.rumourFor(rec, e)));
-        if (e.role === 'trader') opt('Let us trade.', () => { g.ui.close('talk'); g.ui.open(marketPanel(sys, rec, e)); }, { icon: 'ui:trade' });
-        if (e.role === 'elder') opt('Is there any work for me?', () => { g.ui.close('talk'); g.ui.open(townPanel(sys, rec, 'requests')); }, { icon: 'ui:notes' });
-        if (e.role === 'cook' && sys.index(rec).guest.length) opt('Is there a bed for the night?', () => say(sys.level(rec.faction).key === 'kin' ? 'For you? Always, and free. Take any bed at the inn.' : 'Six scrip a night, breakfast not included. Click a bed at the inn.'));
-        if (e.role === 'healer' && g.player.hp < g.player.maxHp - 1) opt(`Could you patch me up? (${sys.healPrice(rec) ? sys.healPrice(rec) + ' scrip' : 'free for friends'})`, () => say(sys.heal(rec, e)), { icon: 'ui:health' });
+        const opts = h('div', { class: 'talk-opts' });
+        opts.append(button(`I want to make amends. (pay a fine of ${FINE} scrip)`, () => { if (payFine(sys, rec)) say('Fine. We will see if you mean it.'); }, { cls: 'small' }));
+        opts.append(button('Goodbye.', () => g.ui.close('talk'), { cls: 'small' }));
+        return h('div', { class: 'col' }, head, quote, opts);
       }
-      opt('Goodbye.', () => g.ui.close('talk'));
-      return h('div', { class: 'col' }, head, h('div', { class: 'quote' }, '\u201c' + said + '\u201d'), opts);
+      if (mode === 'gifts') {
+        return h('div', { class: 'col' }, head, quote, giftBlock(g, who, { done: (t, gn) => say(t, false, gn), wished: () => sys.addTrust(rec.faction, 2, 'for your kindness') }));
+      }
+      const fest = FESTIVALS[f.festival];
+      const block = bondBlock(g, who, {
+        say, gain, refresh: () => panel.refresh(), gifts: () => { mode = 'gifts'; panel.refresh(); },
+        extra(opt) {
+          opt('What do you do here?', () => say(pick(ROLE_LINES[e.role] || ROLE_LINES.gatherer)));
+          opt(`Tell me about ${rec.name}.`, () => say(sys.aboutTown(rec)));
+          opt('Heard any news?', () => say(sys.rumourFor(rec, e)));
+          if (sys.festNow(rec) && rec.fj !== sys.today()) opt(`Join the ${fest.name}!`, () => say(sys.joinFestival(rec, e), true), { icon: 'ui:star' });
+          if (e.role === 'trader') opt('Let us trade.', () => { g.ui.close('talk'); g.ui.open(marketPanel(sys, rec, e)); }, { icon: 'ui:trade' });
+          if (e.role === 'elder') opt('Is there any work for me?', () => { g.ui.close('talk'); g.ui.open(townPanel(sys, rec, 'requests')); }, { icon: 'ui:notes' });
+          if (e.role === 'cook' && sys.index(rec).guest.length) opt('Is there a bed for the night?', () => say(lv.key === 'kin' ? 'For you? Always, and free. Take any bed at the inn.' : 'Six scrip a night. Click a bed at the inn.'));
+          if (e.role === 'healer' && g.player.hp < g.player.maxHp - 1) opt(`Could you patch me up? (${sys.healPrice(rec) ? sys.healPrice(rec) + ' scrip' : 'free for friends'})`, () => say(sys.heal(rec, e)), { icon: 'ui:health' });
+          if (sys.canAskMoveIn(rec, person)) opt('Would you like to live at my outpost?', () => { const t = sys.moveIn(rec, e); say(t); }, { icon: 'ui:home' });
+        },
+      });
+      return h('div', { class: 'col' }, head, quote, block, h('div', { class: 'talk-opts' }, button('Goodbye.', () => g.ui.close('talk'), { cls: 'small' })));
     },
   };
   return panel;

@@ -28,6 +28,8 @@ import { hash2, RNG } from '../util/rng.js';
 import { esc } from '../ui/ui.js';
 import { talkPanel, townPanel, marketPanel, caravanPanel, journalTowns } from '../ui/town_ui.js';
 import { craftPanel } from '../ui/panels.js';
+import { bondOf, addAff, Talks } from '../game/bonds.js';
+import { MOVE_LINES, ROLE_TRAIT } from '../data/bonds.js';
 
 const LIVE_R = 150;       // towns this close (to their centre) build in real time and are watched closely
 const FOLK_R = 80;        // townsfolk come out when you are this close to the centre...
@@ -114,7 +116,7 @@ class Towns {
     this.sold = d.sold || {};                                         // trust from trading today: { day, n }
     this.plans = new Map(); this.D = new Map(); this.ix = new Map(); this.painted = new Map();
     this.base = new Map(); this.folk = new Map(); this.raids = new Map();
-    this.checkT = 0.5; this.liveT = 0; this.inTown = null; this.lastDawn = null; this.hello = new Set();
+    this.checkT = 0.5; this.liveT = 0; this.inTown = null; this.lastDawn = null; this.hello = new Set(); this.talks = new Talks();
     const ev = game.events;
     this._un = [
       ev.on('chunkLoaded', (c) => { if (c.town) this._chunkIn(c); }),
@@ -383,6 +385,7 @@ class Towns {
       this.liveT = 0.5;
       this._liveTowns(game);
     }
+    this.talks.tick(game);
     if ((this.checkT -= dt) <= 0) {
       this.checkT = 1;
       this._discover(game);
@@ -724,6 +727,11 @@ class Towns {
     const close = Math.hypot(p.x - e.x, p.y - e.y) < 9;
     if (!close && !(ph === 'evening' && Math.random() < 0.3)) return;
     let line = null;
+    if ((ph === 'evening' || ph === 'lunch' || ph === 'festival') && Math.random() < 0.55) {
+      // two people near each other have a little talk
+      const other = this.folkOf(rec).find((q) => q !== e && !q.inBed && q.down <= 0 && q.sayT <= 0 && Math.hypot(q.x - e.x, q.y - e.y) < 3.2);
+      if (other && this.talks.start(g, e, other)) return;
+    }
     if (ph === 'evening' || ph === 'lunch' || ph === 'festival') line = pick(EVENING_LINES);
     else if (ph === 'morning') line = pick(MORNING_LINES);
     else if (ph === 'work' && !change) line = pick(ROLE_LINES[e.role] || ROLE_LINES.gatherer);
@@ -784,6 +792,59 @@ class Towns {
     const n = this.news.slice().reverse().find((x) => x.town !== rec.id && g.world.day - x.day <= 6);
     if (n) return `Word from the road: ${n.text}`;
     return pick(TOWN_TALK[rec.faction]);
+  }
+  // a townsperson as the bond code sees them (game/bonds.js)
+  whoOf(rec, person, e = null) { return { key: 't' + rec.id + ':' + person.id, name: person.n, seed: person.s, b: bondOf(person), entity: e }; }
+  canAskMoveIn(rec, person) {
+    const b = bondOf(person);
+    return !!this.g.sys.people && (b.rom === 2 || (this.level(rec.faction).min >= 50 && b.a >= 40));
+  }
+  // they come to live at your outpost (people.js takes them in, if there is a bed)
+  moveIn(rec, e) {
+    const g = this.g, person = this.person(e), people = g.sys.people;
+    if (!person || !people) return 'Not today.';
+    if (person.r === 'elder') return pick(MOVE_LINES.elder);
+    if (rec.people.length <= 4) return pick(MOVE_LINES.few);
+    if (!this.canAskMoveIn(rec, person)) return pick(MOVE_LINES.no);
+    const key = 't' + rec.id + ':' + person.id;
+    const st = people.adopt({ name: person.n, spec: { ...this.specOf(rec, person) }, trait: ROLE_TRAIT[person.r], b: bondOf(person), seed: person.s, x: e.x, y: e.y, from: rec.name });
+    if (typeof st === 'string') return 'I would love to. But: ' + st.charAt(0).toLowerCase() + st.slice(1);
+    if (g.flags.rom === key) g.flags.rom = 's' + st.uid;
+    rec.people = rec.people.filter((q) => q !== person);
+    const ev = chronicle(rec, this.today(), 'moved', { name: person.n });
+    if (ev) this._newsFrom(rec, [ev]);
+    e.removed = true;
+    this.folk.set(rec.id, this.folkOf(rec));
+    return pick(MOVE_LINES.yes);
+  }
+  // joining in a festival (once per festival): each faction celebrates its own way
+  joinFestival(rec, e) {
+    const g = this.g, p = g.player, f = FACTIONS[rec.faction], fest = FESTIVALS[f.festival], day = this.today();
+    if (!this.festNow(rec) || rec.fj === day) return 'The festival is over for you. What a day it was.';
+    let text = '', trust = 3;
+    if (fest.key === 'supper') {
+      if (g.difficulty.needs && p.stats) { p.stats.hunger = Math.min(100, p.stats.hunger + 45); p.stats.thirst = Math.min(100, p.stats.thirst + 25); }
+      text = 'You squeeze in at the long table. Somebody insists you try everything, and you do. The best carrots win a ribbon.';
+    } else if (fest.key === 'sparks') {
+      const id = ['circuit', 'gear', 'wire'].find((q) => p.inv.count(q) > 0);
+      if (!id) return 'The fix-it contest wants something clever: bring a gear, some wire or a circuit, and enter.';
+      p.inv.remove(id, 1); g.giveItem('battery', 1); g.giveItem('scrip', 15); trust = 4;
+      text = `You enter the fix-it contest with your ${ITEM[id].name.toLowerCase()} and a lot of nerve. Second prize: a battery and 15 scrip!`;
+    } else if (fest.key === 'lanterns') {
+      const id = ['lantern', 'oil_lamp', 'torch'].find((q) => p.inv.count(q) > 0);
+      if (!id) return 'Everyone lights a light tonight for someone still out on the roads. Bring a torch or a lantern.';
+      p.inv.remove(id, 1); trust = 4;
+      text = 'You light a lantern for someone still out on the roads. The square goes quiet, and then someone starts to sing.';
+    } else {
+      g.giveItem(pick(['rope', 'jerky', 'cloth']), 2);
+      text = 'You dance between the stalls to a squeezebox and a pot lid. A stallkeeper presses a little gift into your hands.';
+    }
+    rec.fj = day;
+    this.addTrust(rec.faction, trust, `for joining the ${fest.name}`);
+    for (const q of this.folkOf(rec)) { const pr = this.person(q); if (pr && Math.hypot(q.x - p.x, q.y - p.y) < 14) addAff(bondOf(pr), 2); }
+    g.sfx('level_up');
+    if (g.fx) g.fx.burst(p.x, p.y - 1, '#f0b45a', 14, { speed: 1.6 });
+    return text;
   }
   healPrice(rec) { return this.level(rec.faction).min >= 50 ? 0 : 5; }
   heal(rec) {
@@ -1142,12 +1203,33 @@ class Towns {
 
   // ---------------------------------------------------------------- drawing
   drawOverlay(r) {
-    if (Math.floor((r.t || 0) * 1.5) % 2 === 0) return;
     const c = r.ctx;
+    if (this.inTown && this.festNow(this.inTown)) this._bunting(r, this.inTown);
+    if (Math.floor((r.t || 0) * 1.5) % 2 === 0) return;
     for (const list of this.folk.values()) for (const e of list) {
       if (!e.inBed || e.removed) continue;
       const x = Math.round(e.x * 16 + r.ox) + 4, y = Math.round(e.y * 16 + r.oy) - 20;
       c.fillStyle = '#e9dcc4'; c.fillRect(x, y, 3, 1); c.fillRect(x + 1, y + 1, 1, 1); c.fillRect(x, y + 2, 3, 1);
+    }
+  }
+  // strings of little flags over the square on a festival day
+  _bunting(r, rec) {
+    const c = r.ctx, X = (x) => Math.round(x * 16 + r.ox), Y = (y) => Math.round(y * 16 + r.oy);
+    const cols = { market: ['#d66a9a', '#f0b45a', '#48c8b0', '#fff4dc'], supper: ['#7fb04a', '#f0b45a', '#d8453a', '#fff4dc'], sparks: ['#48c8b0', '#f7c94a', '#8a5ac9', '#fff4dc'], lanterns: ['#f7c94a', '#f0b45a', '#ffe9a8', '#c9822f'] }[FESTIVALS[FACTIONS[rec.faction].festival].key];
+    const x0 = rec.x0 + 23.5, x1 = rec.x0 + 40.5, y0 = rec.y0 + 22.5, y1 = rec.y0 + 40;
+    const lines = [[x0, y0, x1, y0], [x0, y0 + 6, x1, y0 + 6], [x0, y0 + 12, x1, y0 + 12], [x0, y0, x1, y1 - 4], [x1, y0, x0, y1 - 4]];
+    const t = r.t || 0;
+    for (const [ax, ay, bx, by] of lines) {
+      const sx = X(ax), sy = Y(ay) - 28, ex = X(bx), ey = Y(by) - 28, len = Math.hypot(ex - sx, ey - sy), n = Math.floor(len / 10);
+      c.strokeStyle = 'rgba(36,26,34,0.8)'; c.lineWidth = 1; c.beginPath();
+      for (let k = 0; k <= n; k++) { const u = k / n, x = sx + (ex - sx) * u, y = sy + (ey - sy) * u + Math.sin(Math.PI * u) * 10; if (k) c.lineTo(x, y); else c.moveTo(x, y); }
+      c.stroke();
+      for (let k = 1; k < n; k++) {
+        const u = k / n, x = Math.round(sx + (ex - sx) * u), y = Math.round(sy + (ey - sy) * u + Math.sin(Math.PI * u) * 10), sw = Math.round(Math.sin(t * 2 + k) * 0.8);
+        c.fillStyle = cols[k % cols.length];
+        if (FESTIVALS[FACTIONS[rec.faction].festival].key === 'lanterns') { c.fillRect(x - 1, y + 1, 3, 4); c.fillStyle = 'rgba(255,220,140,0.25)'; c.fillRect(x - 3, y - 1, 7, 8); }
+        else { c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x + 3, y); c.lineTo(x + sw, y + 6); c.closePath(); c.fill(); }
+      }
     }
   }
   // stealing lines when a town sees you take what is theirs (used by the market and stores)

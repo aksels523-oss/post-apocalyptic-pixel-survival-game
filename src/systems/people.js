@@ -20,6 +20,9 @@ import { HOUR_SECONDS, CHUNK, CHUNK_SHIFT } from '../config.js';
 import { START_HOUR } from '../world/world.js';
 import { S } from '../art/core.js';
 import { h, icon, button, itemName, esc } from '../ui/ui.js';
+import { bondOf, addAff, Talks } from '../game/bonds.js';
+import { SOCIAL } from '../data/bonds.js';
+import { bondBlock, giftBlock } from '../ui/bond_ui.js';
 
 const pick = (a, r = Math.random) => a[Math.floor(r() * a.length) % a.length];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -100,6 +103,12 @@ export class Settler extends Entity {
     this.down = 0; this.say = ''; this.sayT = 0; this.lastSay = -999; this.task = null; this.taskAge = 0; this.actT = 0;
     this.target = null; this.atkCd = 0; this.atkT = 0; this.path = null; this.workT = 1 + Math.random() * 2; this.scanT = 0; this.eatT = 0;
     this.inBed = false; this.sitting = false; this.using = false; this.moving = false; this.wanderT = 0; this.goal = null; this.doing = '';
+    // who they are: a lasting id, the seed of their story (game/bonds.js), and how well you know them
+    this.uid = Number.isFinite(o.uid) && o.uid > 0 ? o.uid : 1 + Math.floor(Math.random() * 2147483646);
+    this.seed = Number.isFinite(o.seed) ? o.seed : this.uid;
+    this.b = o.b && typeof o.b === 'object' ? o.b : { a: 0 };
+    this.from = typeof o.from === 'string' ? o.from.slice(0, 40) : '';
+    this.socialParts = null;
   }
   get traitDef() { return SETTLER_TRAIT[this.trait]; }
   // skill in a job: 0..5 from the work done in it (40, 160, 360, 640, 1000 tasks: about a week of steady
@@ -124,6 +133,10 @@ export class Settler extends Entity {
     const ate = this.ate || [], cooked = new Set(ate.filter((id) => COOKED.has(id)));
     if (cooked.size >= 3) out.push([1, 'varied cooked meals']);
     else if (ate.length >= 4 && !cooked.size) out.push([-1, 'nothing but raw food']);
+    if (this.b && this.b.rom === 2) out.push([2, 'in love with you']);
+    else if (this.b && this.b.rom === 1) out.push([1, 'seeing you']);
+    else if (this.b && this.b.a >= 60) out.push([1, 'a good friend of yours']);
+    if (this.socialParts) for (const p of this.socialParts) out.push(p);
     return out;
   }
   // a cosy bed: a proper bed, a floor under it, and decor and furniture near it (checked now and then)
@@ -288,7 +301,8 @@ export class Settler extends Entity {
   }
   toJSON() {
     return { t: 'settler', x: +this.x.toFixed(2), y: +this.y.toFixed(2), hp: Math.round(this.hp), name: this.name, trait: this.trait, spec: this.spec, joined: this.joined,
-      job: this.job, hunger: Math.round(this.hunger), met: this.met, bedId: this.bedId, homeX: +this.homeX.toFixed(1), homeY: +this.homeY.toFixed(1), carry: this.carry, xp: this.xp, ate: this.ate || [] };
+      job: this.job, hunger: Math.round(this.hunger), met: this.met, bedId: this.bedId, homeX: +this.homeX.toFixed(1), homeY: +this.homeY.toFixed(1), carry: this.carry, xp: this.xp, ate: this.ate || [],
+      uid: this.uid, seed: this.seed, b: this.b, from: this.from || undefined };
   }
 }
 
@@ -367,6 +381,10 @@ class People {
     this.trader = { next: d.trader ? d.trader.next : 2, visit: d.trader ? d.trader.visit : null };
     this.radioT = HOUR_SECONDS * 0.5; this.wanderDay = d.wanderDay || 4; this.goalT = 0.5; this.bubbles = new Map(); this.ended = !!(game.flags && game.flags.ending);
     this.settlers = []; this.rebuild = (d.rebuild || []).filter((r) => r && Number.isFinite(r.x) && r.key);
+    // settlers' friendships with each other: 'uidA|uidB' (smaller first) -> 0..100; couples: keys
+    this.social = d.social && typeof d.social === 'object' ? { ...d.social } : {};
+    this.couples = new Set(Array.isArray(d.couples) ? d.couples : []);
+    this.talks = new Talks(); this.socialT = 3;
     this.plans = (d.plans || []).filter((p) => p && ITEM[p.id] && placeInfo(p.id) && Number.isFinite(p.x) && Number.isFinite(p.tx));
     for (const s of game.world.structs.values()) this._track(s);
     for (const sj of d.settlers || []) {
@@ -419,6 +437,7 @@ class People {
       trader: { next: this.trader.next, visit: v ? { spot: v.spot, until: v.until, stock: v.stock } : null },
       built: [...this.built], seen: [...this.seen], done: [...this.done], notes: this.notes, heard: [...this.heard], log: this.log.slice(-40),
       healed: this.healed, wanderDay: this.wanderDay, rebuild: this.rebuild, plans: this.plans,
+      social: this._socialSaved(), couples: [...this.couples],
     };
   }
   _track(s) { const k = s.def.kind; if (!s.st.town && this.kinds[k]) this.kinds[k].add(s); }
@@ -527,7 +546,7 @@ class People {
   }
 
   // ---------------------------------------------------------------- recruiting
-  invite(st) {
+  invite(st, adopting = false) {
     const g = this.g, base = this.base();
     if (!base) return 'Place an outpost flag first, so they know where home is.';
     const free = this.bedCapacity() - this.settlers.filter((s) => s.joined && !s.removed).length;
@@ -544,6 +563,8 @@ class People {
   }
   dismiss(st) {
     st.joined = false; st.global = false; st.alwaysActive = false; st.removed = true;
+    if (this.g.flags.rom === 's' + st.uid) this.g.flags.rom = null;
+    for (const k of [...this.couples]) if (k.split('|').map(Number).includes(st.uid)) this.couples.delete(k);
     this.g.world.markModifiedAt(st.x, st.y);
     this.settlers = this.settlers.filter((s) => s !== st);
     if (st.carry) this.g.spawnDrop(st.x, st.y, st.carry.id, st.carry.n, st.carry.d || null);
@@ -580,6 +601,65 @@ class People {
     }
     // claims expire
     if ((this._ct = (this._ct || 0) + 1) % 600 === 0) for (const [k, t] of this.claimed) if (t < w.t) this.claimed.delete(k);
+    // settlers' social life: friendships grow when they spend time near each other
+    this.talks.tick(game);
+    if ((this.socialT -= dt) <= 0) { this.socialT = 4; this._social(game, 4); }
+  }
+
+  // ---------------------------------------------------------------- settlers' social life
+  pairKey(a, b) { return a.uid < b.uid ? a.uid + '|' + b.uid : b.uid + '|' + a.uid; }
+  _socialSaved() {
+    const live = new Set(this.settlers.filter((s) => !s.removed && s.joined).map((s) => s.uid)), out = {};
+    for (const [k, v] of Object.entries(this.social)) { const [a, b] = k.split('|').map(Number); if (live.has(a) && live.has(b) && v >= 1) out[k] = Math.round(v * 10) / 10; }
+    return out;
+  }
+  partnerOf(st) {
+    for (const k of this.couples) { const [a, b] = k.split('|').map(Number); if (a === st.uid || b === st.uid) return this.settlers.find((s) => !s.removed && s.uid === (a === st.uid ? b : a)) || null; }
+    return null;
+  }
+  _social(game, dt) {
+    const w = game.world, hr = w.hour, list = this.settlers.filter((s) => s.joined && !s.removed);
+    const rate = (dt * game.timeScale) / HOUR_SECONDS;      // in-game hours that passed
+    const free = (s) => s.down <= 0 && !s.inBed;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      if (!free(a) || !free(b) || dist(a, b) > 4.5) continue;
+      const k = this.pairKey(a, b), v0 = this.social[k] || 0;
+      const cosy = a.sitting || b.sitting || hr >= 18 || (hr >= 12 && hr < 13.5);
+      const kind = (a.traitDef.effect.mood || 0) + (b.traitDef.effect.mood || 0);       // cheerful folk make friends faster
+      const v = Math.min(100, v0 + rate * (cosy ? 3 : 1.2) * (1 + Math.max(-0.4, kind * 0.15)));
+      this.social[k] = v;
+      if (v0 < SOCIAL.friendAt && v >= SOCIAL.friendAt) {
+        game.toast(pick(SOCIAL.friends).replace('{a}', esc(a.name)).replace('{b}', esc(b.name)), { icon: 'ui:heart', time: 4 });
+      }
+      // a couple: both free of other romance, and a spark (two in three pairs have one)
+      if (v0 < SOCIAL.coupleAt && v >= SOCIAL.coupleAt && !a.b.rom && !b.b.rom && !this.partnerOf(a) && !this.partnerOf(b) && (a.uid + b.uid) % 3 !== 0) {
+        this.couples.add(k);
+        game.toast(pick(SOCIAL.couple).replace('{a}', esc(a.name)).replace('{b}', esc(b.name)), { kind: 'good', icon: 'ui:heart', time: 5 });
+        if (game.fx) game.fx.burst((a.x + b.x) / 2, (a.y + b.y) / 2 - 1, '#ff8aa8', 12, { speed: 1.2 });
+      }
+      // a little talk, now and then, when they are at ease
+      if (cosy && a.sayT <= 0 && b.sayT <= 0 && Math.random() < 0.06 * dt) this.talks.start(game, a, b);
+    }
+    // what that does for their mood
+    for (const s of list) {
+      const parts = [], mate = this.partnerOf(s);
+      if (mate) parts.push([2, 'in love with ' + mate.name]);
+      let best = null, bv = 0;
+      for (const o of list) { if (o === s || o === mate) continue; const v = this.social[this.pairKey(s, o)] || 0; if (v > bv) { bv = v; best = o; } }
+      if (best && bv >= SOCIAL.friendAt) parts.push([1, 'friends with ' + best.name]);
+      else if (list.length >= 3 && !mate) parts.push([-1, 'no close friends yet']);
+      s.socialParts = parts;
+    }
+  }
+  // someone from elsewhere (a town) comes to live here: a Settler, if there is a flag and a bed
+  adopt(o) {
+    const s = new Settler({ x: o.x, y: o.y, name: o.name, spec: o.spec, trait: o.trait, b: o.b, seed: o.seed, from: o.from, met: true });
+    s.homeX = s.x; s.homeY = s.y;
+    const why = this.invite(s, true);
+    if (why) return why;
+    this.g.world.addEntity(s);
+    return s;
   }
 
   // A traveller resting 18-26 tiles from the player, away from the outpost, by day; a toast says
@@ -853,37 +933,62 @@ class People {
     S.draw(g, characterSprite(spec, 'down', 'idle', 0), 16, 30);
     return c;
   }
-  settlerPanel(st) {
+  settlerPanel(st, tab0) {
     const g = this.g, self = this;
+    let said = '', narr = false, mode = 'talk', gain = 0, tab = tab0 || (st.joined ? 'work' : 'talk');
     const panel = {
       id: 'settler', title: st.name, icon: 'ui:person', wide: false,
       build() {
         const t = st.traitDef;
         const head = h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, self.portrait(st.spec, 3),
-          h('div', { class: 'col', style: { gap: '2px' } }, h('b', null, st.name), h('div', null, t.name), h('div', { class: 'desc' }, t.desc)));
+          h('div', { class: 'col', style: { gap: '2px' } }, h('b', null, st.name), h('div', null, t.name), h('div', { class: 'desc' }, t.desc),
+            st.from ? h('div', { class: 'dim' }, 'Came from ' + st.from) : null));
         const parts = [head];
+        const who = { key: 's' + st.uid, name: st.name, seed: st.seed, b: bondOf(st), entity: st };
+        const say = (text, n = false, gn = 0) => { if (text) { said = text; narr = n; if (!n) { st.say = text; st.sayT = 4.5; st.lastSay = g.world.t; } } gain = gn; mode = 'talk'; panel.refresh(); };
+        if (st.joined) {
+          const tabs = h('div', { class: 'tabs' });
+          for (const [k, n] of [['work', 'Work'], ['talk', 'Talk']]) {
+            const b = h('button', { class: 'tab' + (tab === k ? ' sel' : '') }, n);
+            b.addEventListener('click', () => { tab = k; panel.refresh(); });
+            tabs.append(b);
+          }
+          parts.push(tabs);
+        }
+        if (tab === 'talk') {
+          parts.push(h('div', { class: 'quote' + (narr ? ' dim' : '') }, narr ? said : '\u201c' + (said || st.say || pick(SETTLER_LINES.greet)) + '\u201d'));
+          if (mode === 'gifts') { parts.push(giftBlock(g, who, { done: (x, gn) => say(x, false, gn) })); return h('div', { class: 'col' }, ...parts); }
+          parts.push(bondBlock(g, who, { say, gain, refresh: () => panel.refresh(), gifts: () => { mode = 'gifts'; panel.refresh(); } }));
+          if (st.joined) {
+            const mate = self.partnerOf(st), friends = self.friendsOf(st).filter(([o]) => o !== mate).slice(0, 3);
+            if (mate || friends.length) parts.push(h('div', { class: 'dim' }, [mate ? 'Partner: ' + mate.name : '', friends.length ? 'Friends: ' + friends.map(([o, v]) => o.name + (v >= SOCIAL.friendAt ? '' : ' (getting to know)')).join(', ') : ''].filter(Boolean).join(' · ')));
+          }
+        }
         if (!st.joined) {
-          parts.push(h('p', { class: 'desc' }, '“' + (st.say || pick(SETTLER_LINES.greet)) + '”'));
           const msg = h('div', { class: 'dim' });
           parts.push(h('div', { class: 'row' }, button('Invite to your outpost', () => { const why = self.invite(st); if (why) { msg.textContent = why; g.sfx('ui_error'); } else g.ui.close('settler'); }, { cls: 'primary' })), msg);
           const b = self.base();
           parts.push(h('div', { class: 'dim' }, b ? `Free beds at your outpost: ${Math.max(0, self.bedCapacity() - self.settlers.length)}` : 'You have no outpost flag yet.'));
-        } else {
+        } else if (tab === 'work') {
           st.rateHome(g);
-          const why = st.moodParts().map(([v, t]) => (v > 0 ? '+ ' : '− ') + t).join(', ');
+          const why = st.moodParts().map(([v, x]) => (v > 0 ? '+ ' : '\u2212 ') + x).join(', ');
           parts.push(h('div', { class: 'kv' }, h('span', null, 'Doing'), h('span', null, st.doing || 'Taking a break'), h('span', null, 'Food'), h('span', null, st.hunger > 60 ? 'Well fed' : st.hunger > 30 ? 'Peckish' : 'Hungry'),
             h('span', null, 'Mood'), h('span', null, (st.mood >= 7 ? 'Happy' : st.mood >= 4 ? 'Fine' : 'Unhappy') + (st.mood >= 7 ? ' (works 10% faster)' : st.mood <= 3 ? ' (works slower)' : '')), h('span', null, 'Bed'), h('span', null, st.bedId ? 'Has a bed' : 'No bed')));
           parts.push(h('div', { class: 'desc' }, why));
           parts.push(h('h3', null, 'Job'), self.jobPicker(st, panel), h('div', { class: 'desc' }, (JOBS.find((j) => j[0] === st.job) || [])[2] || ''));
-          const skills = JOBS.filter(([k]) => st.level(k) > 0).map(([k, n]) => `${n} ${'★'.repeat(st.level(k))}`);
-          parts.push(h('div', { class: 'dim' }, skills.length ? 'Skills: ' + skills.join(' · ') : 'Skills grow with the work they do: up to 5 stars, each 8% faster.'));
+          const skills = JOBS.filter(([k]) => st.level(k) > 0).map(([k, n]) => `${n} ${'\u2605'.repeat(st.level(k))}`);
+          parts.push(h('div', { class: 'dim' }, skills.length ? 'Skills: ' + skills.join(' \u00b7 ') : 'Skills grow with the work they do: up to 5 stars, each 8% faster.'));
           parts.push(h('div', { class: 'row', style: { marginTop: '8px' } }, button('Rename', async () => { const n = await g.ui.prompt('Rename', 'Name', st.name, 20); if (n) { st.name = n.slice(0, 20); panel.title = st.name; panel.refresh(); } }, { cls: 'small' }),
-            button('Ask them to leave', () => { self.dismiss(st); g.ui.close('settler'); }, { cls: 'small' })));
+            button('Ask them to leave', async () => { if (await g.ui.confirm('Ask them to leave?', `${st.name} will pack up and leave your outpost for good.`)) { self.dismiss(st); g.ui.close('settler'); } }, { cls: 'small' })));
         }
         return h('div', { class: 'col' }, ...parts);
       },
     };
     return panel;
+  }
+  // a settler's friendships with the others, closest first: [[settler, value]]
+  friendsOf(st) {
+    return this.settlers.filter((o) => o !== st && !o.removed && o.joined).map((o) => [o, this.social[this.pairKey(st, o)] || 0]).filter(([, v]) => v >= 5).sort((a, b) => b[1] - a[1]);
   }
   jobPicker(st, panel) {
     const row = h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '4px' } });
