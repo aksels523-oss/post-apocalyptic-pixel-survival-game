@@ -655,6 +655,8 @@ class People {
       const camp = this._campHint(game);
       if (camp) { b = pick(fresh(pool('distress'))); text = b.text.replace(/\{dir\}/g, camp); }
     }
+    // news from the towns you know (towns.js), when there is any
+    if (!b && r >= 0.45 && r < 0.75) { const tn = game.ask('townNews'); if (tn) { this.showRadio(tn); return; } }
     if (!b) {
       const k = r < 0.7 ? 'lore' : r < 0.8 ? 'tip' : r < 0.9 ? 'music' : 'station';
       const list = fresh(pool(k).length ? pool(k) : pool('station'));
@@ -992,7 +994,8 @@ class People {
       id: 'journal', title: 'Journal', icon: 'ui:journal', wide: true,
       build() {
         const tabs = h('div', { class: 'tabs' });
-        for (const [k, n] of [['goals', 'Goals'], ['notes', `Notes (${self.notes.length})`], ['radio', `Radio (${self.log.length})`], ['tips', 'Tips']]) {
+        const towns = g.sys.towns && g.sys.towns.journalTab ? g.sys.towns : null;
+        for (const [k, n] of [['goals', 'Goals'], ['notes', `Notes (${self.notes.length})`], ['radio', `Radio (${self.log.length})`], ...(towns ? [['towns', 'Towns']] : []), ['tips', 'Tips']]) {
           const b = h('button', { class: 'tab' + (tab === k ? ' sel' : '') }, n);
           b.addEventListener('click', () => { tab = k; panel.refresh(); });
           tabs.append(b);
@@ -1019,7 +1022,8 @@ class People {
         } else if (tab === 'radio') {
           body = self.log.length ? h('div', { class: 'list' }, ...self.log.slice().reverse().map((l) => h('div', { class: 'card', style: { cursor: 'default' } }, h('span', { class: 'dim', style: { whiteSpace: 'nowrap' } }, `Day ${l.day}`), h('span', { class: 'desc' }, l.text))))
             : h('p', { class: 'dim' }, 'Build a radio station (research Radio) and power it to hear Moth Radio: news, weather, distress calls and raid warnings.');
-        } else body = h('div', { class: 'list' }, ...TIPS.map((t) => h('div', { class: 'card', style: { cursor: 'default' } }, icon('ui:info', 1), h('span', { class: 'desc' }, t))));
+        } else if (tab === 'towns' && towns) body = towns.journalTab();
+        else body = h('div', { class: 'list' }, ...TIPS.map((t) => h('div', { class: 'card', style: { cursor: 'default' } }, icon('ui:info', 1), h('span', { class: 'desc' }, t))));
         return h('div', { class: 'col' }, tabs, h('div', { class: 'scroll', style: { maxHeight: '60vh' } }, body));
       },
     };

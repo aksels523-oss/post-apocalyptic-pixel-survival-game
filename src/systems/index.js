@@ -8,3 +8,4 @@ import './factory.js';
 import './research.js';
 import './people.js';
 import './vehicle.js';
+import './towns.js';

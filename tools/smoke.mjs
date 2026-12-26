@@ -1204,6 +1204,184 @@ if (steps.includes('weather')) {
   const ok = rain.info === 'rain' && rain.level > 0.1 && rain.sound === 'rain' && hunted.mood === 'danger' && after.mood !== 'danger';
   console.log('weather', JSON.stringify({ rain, hunted, after }), ok ? 'OK' : 'WEATHER FAIL');
 }
+if (steps.includes('towns')) {
+  // Living towns: go to the first town (a Caravan market town), see it drawn as far as its people have
+  // built it, with them about; talk to someone (the town, the news), take work from the board, trade at a
+  // stall, ride a caravan to a second town, help hold its gates in a raid, and check what you may not do
+  // there. Prints `towns checks ... ALL OK` or `TOWNS FAIL`.
+  const T = {};
+  const hint = () => ev(() => { const h = document.querySelector('.hint'); return h && !h.classList.contains('hidden') ? h.textContent : ''; });
+  const at = (h) => ev((h) => { const g = window.__melimos.game, w = g.world; w.t = (h - 7) * 35 + Math.floor((w.t + 7 * 35) / 840) * 840; }, h);
+  const site = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns;
+    g.ui.closeAll(); g.build.cancel(); p.invulnerable = true;
+    for (const e of w.entities) if (e.kind === 'mob') e.removed = true;
+    const s = w.gen.towns.firstTown(); if (!s) return null;
+    const rec = sys.recFor(s), c = sys.plan(rec).center;
+    p.x = c.x + 0.5; p.y = c.y + 4.5; g.camera.follow(p.x, p.y, 0, true); g._ensureChunks(true);
+    for (let k = 0; k < 30 && w.collides(p.x, p.y, p.r || 0.3, p); k++) p.y += 1;
+    return { id: s.id, name: s.name, x0: s.x0, y0: s.y0, faction: s.faction };
+  });
+  await at(10);
+  await page.waitForTimeout(3000);
+  Object.assign(T, await ev((id) => {
+    const g = window.__melimos.game, w = g.world, sys = g.sys.towns, rec = sys.recs.get(id);
+    let structs = 0; for (const s of w.structs.values()) if (s.st.town === id) structs++;
+    const poi = [...w.pois.values()].find((q) => q.town === id);
+    return { known: !!rec.known, poiFound: !!(poi && poi.found), people: rec.people.length, built: rec.built, structs, folk: sys.folkOf(rec).length, inTown: sys.inTown === rec };
+  }, site.id));
+  await shot('50-town');
+  // talk to someone: hold nothing, hover them, click
+  await hold(null);
+  const tf = await ev(() => {
+    const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns;
+    const e = sys.folkOf(sys.inTown).find((q) => !q.inBed && q.down <= 0); if (!e) return null;
+    let x = p.x + 2, y = p.y; for (let k = 0; k < 8 && w.collides(x, y, 0.3, e); k++) x += 0.5;
+    e.x = x; e.y = y; e.thinkT = 999; e.goal = { x, y, act: 'idle', stay: 999, until: w.t + 9999 };
+    window.__tf = e; return { name: e.name, role: e.role };
+  });
+  const tfXY = () => ev(() => { const g = window.__melimos.game, c = g.camera, e = window.__tf; return [(e.x * 16 - c.left) * c.scale / c.dpr, ((e.y - 0.55) * 16 - c.top) * c.scale / c.dpr]; });
+  if (tf) {
+    let [x, y] = await tfXY(); await page.mouse.move(x, y); await page.waitForTimeout(350);
+    T.talkHint = await hint();
+    await page.mouse.click(x, y); await page.waitForTimeout(500);
+    T.talkOpen = await ev(() => !!document.querySelector('.panel .quote'));
+    const ask = async (text) => { const b = page.locator('.panel button', { hasText: text }).first(); if (!(await b.count())) return ''; await b.click(); await page.waitForTimeout(250); return ev(() => (document.querySelector('.panel .quote') || {}).textContent || ''); };
+    T.about = await ask('Tell me about');
+    T.news = await ask('Heard any news?');
+    await shot('51-town-talk');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  }
+  // the board: take the first request and deliver it
+  const board = await ev((id) => {
+    const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns, rec = sys.recs.get(id);
+    const s = [...w.structs.values()].find((q) => q.st.town === id && q.key === 'notice_board'); if (!s) return null;
+    const q = sys.requestsFor(rec)[0]; g.giveItem(q.id, q.n, null, { silent: true });
+    p.x = s.x + 1; p.y = s.y + s.h + 0.7; g.camera.follow(p.x, p.y, 0, true);
+    return { x: s.x, y: s.y, req: q.id + ' x' + q.n, pay: q.pay, scrip: p.inv.count('scrip'), trust: sys.trust[rec.faction] };
+  }, site.id);
+  if (board) {
+    await page.waitForTimeout(300);
+    await clickTile(board.x, board.y, 600);
+    T.boardOpen = await ev(() => !!document.querySelector('.panel .kv'));
+    await shot('52-town-board');
+    const tab = page.locator('.panel .tab', { hasText: 'Requests' }).first();
+    if (await tab.count()) { await tab.click(); await page.waitForTimeout(250); }
+    const del = page.locator('.panel button:not([disabled])', { hasText: 'Deliver' }).first();
+    if (await del.count()) { await del.click(); await page.waitForTimeout(300); }
+    const after = await ev((id) => { const g = window.__melimos.game, sys = g.sys.towns, rec = sys.recs.get(id); return { scrip: g.player.inv.count('scrip'), trust: sys.trust[rec.faction] }; }, site.id);
+    T.delivered = after.scrip - board.scrip === board.pay && after.trust > board.trust;
+    T.request = board.req;
+    await shot('53-town-requests');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  }
+  // a stall: buy one thing and sell one
+  const stall = await ev((id) => {
+    const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns, rec = sys.recs.get(id);
+    const ss = [...w.structs.values()].filter((q) => q.st.town === id && q.key === 'market_stall');
+    for (const s of ss) {
+      let k = sys.stallKeeper(rec, s);
+      if (!k) {   // bring the stallkeeper over (they may still be walking there)
+        const e = sys.folkOf(rec).find((q) => q.role === 'trader' && !q.inBed); if (!e) continue;
+        e.x = s.x + 1; e.y = s.y + 0.6; e.thinkT = 999; e.goal = { x: e.x, y: e.y, act: 'idle', stay: 999, until: w.t + 9999, stall: true };
+        k = sys.stallKeeper(rec, s);
+      }
+      if (!k) continue;
+      g.giveItem('scrip', 120, null, { silent: true }); g.giveItem('glass', 4, null, { silent: true });
+      p.x = s.x + 1; p.y = s.y + 2.4; g.camera.follow(p.x, p.y, 0, true);
+      return { x: s.x, y: s.y, keeper: k.name, scrip: p.inv.count('scrip'), glass: p.inv.count('glass'), stalls: ss.length };
+    }
+    return { stalls: ss.length };
+  }, site.id);
+  T.stalls = stall.stalls;
+  if (stall.keeper) {
+    await page.waitForTimeout(300);
+    await clickTile(stall.x, stall.y, 600);
+    T.marketOpen = await ev(() => !!document.querySelector('.panel')?.textContent.includes('Buy'));
+    const buy = page.locator('.panel button:not([disabled])', { hasText: /^Buy$/ }).first();
+    if (await buy.count()) { await buy.click(); await page.waitForTimeout(250); }
+    const mid = await ev(() => window.__melimos.game.player.inv.count('scrip'));
+    const sell = page.locator('.panel .card', { hasText: 'Glass' }).locator('button', { hasText: /^Sell$/ }).first();
+    if (await sell.count()) { await sell.click(); await page.waitForTimeout(250); }
+    const end = await ev(() => ({ scrip: window.__melimos.game.player.inv.count('scrip'), glass: window.__melimos.game.player.inv.count('glass') }));
+    T.bought = mid < stall.scrip; T.sold = end.glass === stall.glass - 1 && end.scrip > mid;
+    await shot('54-town-market');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  }
+  // what you may not do here: build on its land, open its stores, sleep in someone's bed
+  Object.assign(T, await ev((id) => {
+    const g = window.__melimos.game, w = g.world, sys = g.sys.towns, rec = sys.recs.get(id);
+    const store = [...w.structs.values()].find((q) => q.st.town === id && q.def.kind === 'storage');
+    const info = store ? sys.structAction(store) : null;
+    return { noBuild: /belongs to/.test(g.ask('denyBuild', rec.x0 + 30, rec.y0 + 30, 1, 1) || ''), noStore: !store || !!(info && info.disabled), noSpawn: g.ask('noSpawn', rec.x0 + 32, rec.y0 + 32) === true };
+  }, site.id));
+  // caravan: ride to a second town (made known and friendly for the check)
+  const ride = await ev((id) => {
+    const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns, rec = sys.recs.get(id);
+    const post = [...w.structs.values()].find((q) => q.st.town === id && q.key === 'trade_post'); if (!post) return null;
+    const s2 = w.gen.towns.townsNear(rec.x0 + 32, rec.y0 + 32, 1500).filter((q) => q.id !== id).sort((a, b) => Math.hypot(a.cx - rec.x0, a.cy - rec.y0) - Math.hypot(b.cx - rec.x0, b.cy - rec.y0))[0];
+    if (!s2) return { post: true };
+    const r2 = sys.recFor(s2); r2.known = true; sys._poi(r2).found = true;
+    sys.trust[rec.faction] = Math.max(sys.trust[rec.faction], 25);
+    g.giveItem('scrip', 200, null, { silent: true });
+    p.x = post.x + 1; p.y = post.y + post.h + 0.7; g.camera.follow(p.x, p.y, 0, true);
+    return { x: post.x, y: post.y, to: s2.id, toName: s2.name, t: w.t, toFaction: s2.faction };
+  }, site.id);
+  T.post = !!ride;
+  if (ride && ride.to) {
+    await page.waitForTimeout(300);
+    await clickTile(ride.x, ride.y, 600);
+    await shot('55-town-caravan');
+    const b = page.locator('.panel button:not([disabled])', { hasText: /^Ride$/ }).first();
+    if (await b.count()) { await b.click(); await page.waitForTimeout(2500); }
+    Object.assign(T, await ev((r) => {
+      const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns, r2 = sys.recs.get(r.to);
+      return { rode: p.x >= r2.x0 && p.x < r2.x0 + 64 && p.y >= r2.y0 && p.y < r2.y0 + 64, rideHours: Math.round((w.t - r.t) / 35), town2: r2.name, town2People: r2.people.length, town2Built: r2.built };
+    }, ride));
+    await shot('56-town-arrived');
+    // a raid on the second town tonight: the raiders come, you help the guards beat them
+    await ev((id) => { const g = window.__melimos.game, sys = g.sys.towns, r2 = sys.recs.get(id); r2.raid = { d: sys.today(), camp: 'Rustjaw Camp', str: 6 }; window.__trust2 = sys.trust[r2.faction]; window.__log2 = r2.log.length; }, ride.to);
+    await at(23.2);
+    await page.waitForTimeout(2500);
+    const raid = await ev((id) => { const g = window.__melimos.game, sys = g.sys.towns, L = sys.raids.get(id); return L ? { active: L.active, mobs: L.mobs.filter((m) => !m.removed && !m.dead).length } : null; }, ride.to);
+    T.raidStarted = !!(raid && raid.mobs > 0);
+    await page.waitForTimeout(2000);
+    await shot('57-town-raid');
+    await ev((id) => { const g = window.__melimos.game, sys = g.sys.towns, L = sys.raids.get(id); if (L) for (const m of L.mobs) if (!m.removed && !m.dead) g.hurt(m, 9999, g.player); }, ride.to);
+    await page.waitForTimeout(2500);
+    Object.assign(T, await ev((id) => {
+      const g = window.__melimos.game, sys = g.sys.towns, r2 = sys.recs.get(id);
+      return { raidOver: !r2.raid && !sys.raids.get(id), raidTrust: sys.trust[r2.faction] - window.__trust2, raidLog: r2.log.length > window.__log2 ? r2.log[r2.log.length - 1][1] : '' };
+    }, ride.to));
+    await at(10);
+    await page.waitForTimeout(500);
+  }
+  // the journal's Towns tab and the map
+  await page.keyboard.press('KeyJ'); await page.waitForTimeout(350);
+  const jt = page.locator('.panel .tab', { hasText: 'Towns' }).first();
+  if (await jt.count()) { await jt.click(); await page.waitForTimeout(300); }
+  T.journalTowns = await ev((n) => (document.querySelector('.panel') || {}).textContent?.includes(n), site.name);
+  await shot('58-journal-towns');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  await page.keyboard.press('KeyM'); await page.waitForTimeout(400);
+  T.mapTowns = await ev((n) => (document.querySelector('.panel') || {}).textContent?.includes(n), site.name);
+  await shot('59-map-towns');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  // the save keeps the towns you know, and nothing it should not
+  Object.assign(T, await ev(() => {
+    const g = window.__melimos.game, m = g.serializeMeta(), d = m.sys.towns, s = JSON.stringify(d);
+    return { saved: d.recs.length, saveKB: Math.round(s.length / 1024), saveClean: !/_camps|"mkt"|_spec/.test(s), townsV: m.townsV };
+  }));
+  const fps = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
+  T.fpsInTown = fps;
+  const res = {
+    found: T.known && T.poiFound, people: T.people >= 3, built: T.built > 0 && T.structs > 5, folk: T.folk >= 3,
+    talk: /^Talk to /.test(T.talkHint || '') && T.talkOpen && (T.about || '').length > 10 && (T.news || '').length > 10,
+    board: !!T.boardOpen && !!T.delivered, market: !!T.marketOpen && !!T.bought && !!T.sold, rules: T.noBuild && T.noStore && T.noSpawn,
+    caravan: !!T.rode && T.rideHours >= 1, raid: !!T.raidStarted && !!T.raidOver && T.raidTrust > 0, journal: !!T.journalTowns, map: !!T.mapTowns, save: T.saved >= 2 && T.saveClean && T.townsV === 1,
+  };
+  console.log('towns checks', JSON.stringify({ site: site && site.name, ...res }), '\ntowns info', JSON.stringify(T), Object.values(res).every(Boolean) ? 'ALL OK' : 'TOWNS FAIL');
+}
 const perf = await page.evaluate(() => new Promise((r) => { let n = 0; const t = performance.now(); const f = () => { if (++n < 60) requestAnimationFrame(f); else r(Math.round(60000 / (performance.now() - t))); }; requestAnimationFrame(f); }));
 console.log('fps (headless, approx):', perf);
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no console errors');

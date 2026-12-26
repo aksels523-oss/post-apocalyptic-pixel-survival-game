@@ -192,3 +192,13 @@ label { color: var(--dim); }
 .ending p { font-family: var(--font-title); font-size: 15px; line-height: 1.5; margin: 8px 0; opacity: 0; animation: mel-fade 1.4s ease forwards; }
 @keyframes mel-fade { to { opacity: 1; } }
 
+
+/* ---------------------------------------------------------------- towns (town_ui.js) */
+.meter { height: 8px; background: #0c080e; box-shadow: 0 0 0 1px var(--ink); position: relative; min-width: 80px; flex: 1 1 auto; }
+.meter > i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#ffd27a, #c98a3a); }
+.meter.trust > i { background: linear-gradient(#b8f08a, #6aa83a); }
+.meter.trust.neg > i { background: linear-gradient(#ff8a7a, #d8453a); }
+.quote { padding: 7px 10px; background: var(--bg2); box-shadow: 0 0 0 2px var(--ink); color: #fff4dc; line-height: 1.4; }
+.talk-opts { display: flex; flex-direction: column; gap: 4px; }
+.talk-opts .btn { text-align: left; justify-content: flex-start; width: 100%; }
+.tag { display: inline-block; padding: 0 5px; margin-left: 4px; background: var(--bg3); box-shadow: 0 0 0 1px var(--ink); color: var(--accent); font-size: 12px; }

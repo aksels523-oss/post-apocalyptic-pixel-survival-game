@@ -193,9 +193,18 @@ export class Hud {
     }
     for (const poi of w.pois.values()) {
       if (!poi.found) continue;
-      const ex = poi.x - px0, ey = poi.y - py0;
+      let ex = poi.x - px0, ey = poi.y - py0;
+      if (poi.kind === 'town') {
+        // towns: a bigger amber mark (hollow if you have only heard of it); off the map, at the edge toward it
+        const out = ex < 3 || ey < 3 || ex >= size - 3 || ey >= size - 3;
+        if (out) { const dx = ex - R, dy = ey - R, m = (R - 4) / Math.max(Math.abs(dx), Math.abs(dy)); ex = Math.round(R + dx * m); ey = Math.round(R + dy * m); }
+        ctx.fillStyle = '#241a22'; ctx.fillRect(ex - 3, ey - 3, 7, 7);
+        ctx.fillStyle = '#f0b45a'; ctx.fillRect(ex - 2, ey - 2, 5, 5);
+        if (poi.rumour || out) { ctx.fillStyle = out ? '#8a5a24' : '#241a22'; ctx.fillRect(ex - 1, ey - 1, 3, 3); }
+        continue;
+      }
       if (ex < 1 || ey < 1 || ex >= size - 2 || ey >= size - 2) continue;
-      ctx.fillStyle = '#48d8c8'; ctx.fillRect(ex - 1, ey - 1, 3, 3);
+      ctx.fillStyle = poi.kind === 'raider' ? '#ff6a5a' : '#48d8c8'; ctx.fillRect(ex - 1, ey - 1, 3, 3);
     }
     ctx.fillStyle = '#241a22'; ctx.fillRect(R - 2, R - 2, 5, 5);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(R - 1, R - 1, 3, 3);

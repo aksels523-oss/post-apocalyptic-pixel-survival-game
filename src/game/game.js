@@ -6,6 +6,7 @@
 import { Emitter } from '../engine/events.js';
 import { Camera } from '../engine/camera.js';
 import { World, ckey, ckeyX, ckeyY } from '../world/world.js';
+import { townBlockFromChunks } from '../world/gen_towns.js';
 import { Renderer } from '../render/renderer.js';
 import { Drop } from '../entities/entity.js';
 import { createEntity, registerEntity } from '../entities/registry.js';
@@ -106,7 +107,7 @@ export class Game {
     this.playTime = 0; this.flags = {}; this.knownStations = new Set(); this.chunkSeq = 0; this.unlocks = new Set();
     this._resetSession();
     this.stats = { built: 0, mined: 0, crafted: 0, killed: 0, days: 0 };
-    this.meta = { id: opts.id, name: opts.name, seed: opts.seed, difficulty: this.difficulty.key, created: Date.now(), look: opts.look };
+    this.meta = { id: opts.id, name: opts.name, seed: opts.seed, difficulty: this.difficulty.key, created: Date.now(), look: opts.look, townsV: 1 };
     this._makeSystems();
     const [sx, sy] = opts.worldgen && opts.worldgen.findSpawn ? opts.worldgen.findSpawn(this.world) : [0, 0];
     this.player = this.makePlayer({ x: sx + 0.5, y: sy + 0.5, look: opts.look, name: opts.playerName });
@@ -131,6 +132,9 @@ export class Game {
     this.difficulty = DIFFICULTIES[meta.difficulty] || DIFFICULTIES.balanced;
     this.world = this._makeWorld(meta.seed, worldgenFor(meta.seed));
     const w = this.world;
+    // towns came later: in an older world they never take land the player already knows
+    if (meta.townsV === undefined) meta.townBlock = townBlockFromChunks([...chunks.keys(), ...(meta.explored || [])], ckeyX, ckeyY);
+    if (w.gen && w.gen.setTownBlock) w.gen.setTownBlock(meta.townBlock || []);
     w.t = meta.t || 0;
     w.nextId = Math.max(w.nextId, meta.nextId || 1);
     for (const [k, rec] of chunks) w.saved.set(k, rec);
@@ -195,6 +199,7 @@ export class Game {
       day: w.day, t: Math.round(w.t * 100) / 100, nextId: w.nextId, played: Math.round(this.playTime), chunkSeq: this.chunkSeq,
       player: this.player ? this.player.toJSON() : null, sys, pois, explored: [...w.explored].slice(-4000),
       flags: this.flags, stations: [...this.knownStations], stats: this.stats, unlocks: [...this.unlocks], craft: this.crafting.save(),
+      townsV: 1, townBlock: this.meta.townBlock && this.meta.townBlock.length ? this.meta.townBlock : undefined,
     };
   }
   // Contents of a chunk for saving: structures whose origin is in it, and persistent entities
@@ -283,10 +288,10 @@ export class Game {
     else if (name === 'drawOverlay') { this.build.drawOverlay(a); this.fx.drawTexts(a); this._drawHover(a); }
   }
   // Ask systems a question: first non-undefined answer wins.
-  ask(name, a, b, c) {
+  ask(name, a, b, c, d) {
     for (const s of this.systems) {
       const f = s[name];
-      if (f) { try { const r = f.call(s, a, b, c); if (r !== undefined) return r; } catch (e) { this._sysErr(s, e); } }
+      if (f) { try { const r = f.call(s, a, b, c, d); if (r !== undefined) return r; } catch (e) { this._sysErr(s, e); } }
     }
     return undefined;
   }

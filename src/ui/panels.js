@@ -331,9 +331,21 @@ export function mapPanel(game) {
       const R = 150;
       const c = h('canvas', { width: R * 2, height: R * 2, style: { width: Math.min(R * 4, window.innerHeight - 200) + 'px', imageRendering: 'pixelated', boxShadow: '0 0 0 2px #241a22' } });
       game.ui.hud.drawMinimap(c, R);
-      const pois = [...game.world.pois.values()].filter((x) => x.found);
-      const list = h('div', { class: 'list scroll', style: { maxHeight: '50vh', minWidth: '200px' } }, ...pois.slice(0, 40).map((x) => h('div', { class: 'card' }, icon('ui:mk_' + (x.kind === 'camp' ? 'camp' : x.kind === 'cache' ? 'cache' : x.kind === 'trader' ? 'trader' : x.kind === 'terminal' ? 'terminal' : 'ruin'), 1), h('span', null, x.name || x.kind), h('span', { class: 'dim' }, `${Math.round(Math.hypot(x.x - game.player.x, x.y - game.player.y))} m`))));
-      return h('div', { class: 'row', style: { alignItems: 'flex-start' } }, c, h('div', { class: 'col' }, h('h3', null, 'Places found'), pois.length ? list : h('p', { class: 'dim' }, 'Explore to find ruins, camps and caches.'), h('p', { class: 'dim' }, `You are at ${Math.floor(game.player.x)}, ${Math.floor(game.player.y)}`)));
+      const p = game.player, dist = (x) => Math.hypot(x.x - p.x, x.y - p.y);
+      const COMPASS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+      const dir = (x) => COMPASS[((Math.round(Math.atan2(x.y - p.y, x.x - p.x) / (Math.PI / 4)) % 8) + 8) % 8];
+      const MK = { camp: 'camp', cache: 'cache', trader: 'trader', terminal: 'terminal', town: 'town', raider: 'raider', lore: 'lore' };
+      // towns first (they matter most when travelling), then everything else; nearest first
+      const pois = [...game.world.pois.values()].filter((x) => x.found).sort((a, b) => ((b.kind === 'town') - (a.kind === 'town')) || dist(a) - dist(b));
+      const list = h('div', { class: 'list scroll', style: { maxHeight: '50vh', minWidth: '220px' } }, ...pois.slice(0, 40).map((x) => {
+        const d = Math.round(dist(x)), towns = game.sys.towns;
+        const c = h('div', { class: 'card', title: x.kind === 'town' && x.rumour ? 'You have only heard of this town. Go and find it!' : '' }, icon('ui:mk_' + (MK[x.kind] || 'ruin'), 1),
+          h('div', { class: 'col grow', style: { gap: '1px' } }, h('span', null, x.name || x.kind), x.kind === 'town' ? h('span', { class: 'dim' }, x.rumour ? 'heard of, not yet visited' : 'town') : null),
+          h('span', { class: 'dim', style: { whiteSpace: 'nowrap' } }, d < 6 ? 'here' : `${d} m ${dir(x)}`));
+        if (x.kind === 'town' && !x.rumour && towns && towns.openTown) c.addEventListener('click', () => towns.openTown(x.town));
+        return c;
+      }));
+      return h('div', { class: 'row', style: { alignItems: 'flex-start' } }, c, h('div', { class: 'col', style: { flex: '1 1 240px', minWidth: '220px', maxWidth: '340px' } }, h('h3', null, 'Places found'), pois.length ? list : h('p', { class: 'dim' }, 'Explore to find towns, ruins, camps and caches.'), h('p', { class: 'dim' }, `You are at ${Math.floor(game.player.x)}, ${Math.floor(game.player.y)}. Amber squares are towns; one at the edge lies beyond the map, that way.`)));
     },
   };
   return panel;
