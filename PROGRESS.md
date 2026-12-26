@@ -9,9 +9,9 @@ art preview: `node tools/sheet.mjs --scene keys|ground|blocks|objects|structures
 2. `npm test` and `node tools/check.mjs src/art/index.js` must pass.
 3. Read the "Next steps" below and the TODO headers at the top of unfinished modules.
 
-## Status (checkpoint 18: research terminal and power; artifact version 1797597326-391b)
+## Status (checkpoint 19: living towns and people you get to know)
 The game boots, plays and saves. Build: `node tools/build.mjs [--dev]` → `dist/index.html` (one file, works offline).
-Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lab,lights,jobs,npcs,builder,plans,mood,tame,weather`
+Playtest: `node tools/smoke.mjs --steps=walk,menus,combat,factory,people,start,life,pay,fuel,storage,doors,power,lab,lights,jobs,npcs,builder,plans,mood,tame,weather,towns,bonds`
 (Playwright; screenshots in `out/smoke`; `--dpr=1.25 --w=1280 --h=720` for other screens). It should end with
 `no console errors`, `ALL OK` on every `... checks` line, `weather ... OK`, and no `START FAIL`.
 
@@ -37,6 +37,8 @@ Outside claude.ai the same file saves to IndexedDB (or localStorage).
 | Research (terminals, research screen T, blueprints) | `src/systems/research.js` | done |
 | People: settlers, trader caravans, radio, journal, colony, objectives + ending | `src/systems/people.js` | done |
 | Rover vehicle | `src/systems/vehicle.js` | done |
+| Towns: sites, plans, daily life, trust, market, board, caravans, raids, festivals, chronicle | `src/world/gen_towns.js`, `src/world/town_plan.js`, `src/systems/town_sim.js`, `src/systems/towns.js`, `src/ui/town_ui.js`, `src/data/towns.js`, `src/data/townlore.js` | done |
+| People you get to know: stories, friendship, gifts, wishes, romance, moving in, settlers' social life | `src/data/bonds.js`, `src/game/bonds.js`, `src/ui/bond_ui.js`, `src/systems/people.js` | done |
 | claude.ai artifact (cloud save, export through the downloads prompt) | `src/save/storage.js`, `src/main.js` | done |
 
 ## In progress: settlement update (asked for in play, 2026-12-17)
@@ -56,47 +58,44 @@ Done and reported (the scheduled task that resumed this work after a usage-limit
       hovering a settler shows name, job, stars and task.
 - [ ] Ideas next: a market stall that sells surplus to the trader; settlers with several jobs by priority.
 
-## In progress: living towns and deeper people (asked for in play, 2026-12-18)
+## Done: living towns and people you get to know (asked for in play, 2026-12-18)
 Asked: "add other settlements with living people in them who are building their own cities and surviving,
 add more lore and options to my npcs and the ones i meet, research the best games of this type and add the
 best features". Chosen in the questions: towns struggle but never die; factions + trust; caravan rides
 between visited friendly towns; extras: romance (cozy, PG, any adult, no gender rules), request boards,
 settler social life, festivals. No children NPCs; lore text uses names or they/them.
 
-Design (keep to it when resuming):
+As built (keep to it when changing things):
 - Worldgen `src/world/gen_towns.js`: one town site per 384-tile cell (chance by biome) plus a guaranteed
   first town 200-290 tiles from spawn. Footprint 64x64, chunk aligned (2x2 chunks). The stamp only owns the
-  land (no trees/rocks/ores) and adds a POI {kind:'town'}. Sites skip water, roads, cities and any chunk saved
-  before towns existed (`meta.townBlock`, set on the first load of an older save). POIs and wanderer camps
-  keep clear of towns.
-- Layout (`src/data/towns.js`): per axis lots start at 5,14,23,33,42,51 (8 wide), main roads 31-32,
-  palisade at 2 and 61. The four central lots are the plaza (well, bonfire, request board, market stalls,
-  fountain). Other lots: houses (tent -> cabin -> brick house), fields, orchard, workshop, storehouse, inn,
-  faction special, lookouts in the corners. Pieces are built in plan order; upgrades replace earlier pieces.
-- System `src/systems/towns.js`: town records (lazy, saved in meta.sys.towns; people records only for found
-  towns). Pieces are drawn into loaded chunks quietly (`world.setQuiet`, structures tagged st.town/st.piece)
-  so town chunks stay pristine; drawing is idempotent (reconciles saved chunks too). Terrain growth skips
-  town chunks (`c.town`). Player cannot build, dig or break in a town; harvesting their crops or opening
-  their crates is stealing (trust loss when seen).
-- Daily sim per town: food/wood/stone/metal, population (grows with food and beds, never below 3), build
-  points spent on the next piece, raids from raider camps nearby (break pieces, take stock), repairs.
-  Near the player: townsfolk entities with a day plan (work, lunch, evening at the fire, sleep in their
-  beds), builders raise the current piece tile by tile, raids are fought live.
-- Factions: Green-tenders (farmers), Rootline mechanics (tinkerers), Lamp-keepers (healers, night lamps),
-  Caravan clans (markets). Trust per faction: Hostile < -30 < Wary < 0 < Neutral < 20 < Friendly < 50 <
-  Trusted < 80 < Kin. Market (faction stock, prices by trust; selling materials helps them build),
-  request board (deliver, hunt, clear a raider camp, find a place, help build), caravan rides (fee by
-  distance, by day, Friendly+), festivals every 6-8 days (Harvest Supper, Spark Fair, Lantern Night,
-  Market Day), a world chronicle (journal tab) and radio news.
-- People (#15): backstory (origin, old job, keepsake, lost one, fear, hope), likes for gifts, affinity
-  0-100 (talk daily, gifts, wishes, festivals), talk options (chat, past, the world, news/rumours that mark
-  the map, gift, wish, invite), romance (date at 50, partner at 80 with a bouquet; partners can move in and
-  share your bed), own settlers get the same talk window plus their work tab; settler social life (evening
-  chats, friends, rivals, couples; mood parts).
-- Milestones: M1 worldgen + town drawing + townsfolk + talk + map; M2 daily sim, building, raids, chronicle;
-  M3 trust, market, board, caravans; M4 festivals; M5 people depth and social life; M6 tests, smoke steps
-  (`--steps=towns,...`), build, artifact update, notes. Commit and push after each.
-- [ ] M1  - [ ] M2  - [ ] M3  - [ ] M4  - [ ] M5  - [ ] M6
+  land and adds a POI {kind:'town'}. Sites skip water, roads, cities and any land saved before towns existed
+  (`meta.townBlock`, worked out once on the first load of an older save, `meta.townsV`).
+- Plans `src/world/town_plan.js`: lots on a grid, the plaza in the middle (well, bonfire, request board,
+  market stalls), houses (tent, cabin, brick house), fields, orchard, workshop, storehouse, inn, a faction
+  building, lookouts, palisade. Pieces are built in order; upgrades replace earlier pieces.
+- System `src/systems/towns.js`: town records (saved only once found), pieces drawn into loaded chunks
+  quietly (structures tagged st.town) so town land stays as the plan says. No building, digging or breaking
+  in a town; taking from their crates or fields is stealing (trust loss when seen). Townsfolk have a day plan
+  (work, lunch, evening at the fire, bed), builders raise the current piece, raids are fought live.
+- Daily sim `src/systems/town_sim.js` (pure, unit tested): food, wood, stone, metal, people (grow with food
+  and beds, never below 3, never the elder or your friends leave), build points, raids from raider camps,
+  repairs, festivals, a chronicle (journal "Towns" tab, radio news).
+- Factions and trust (`src/data/towns.js`): Green-tenders, Rootline mechanics, Lamp-keepers, Caravan clans.
+  Trust Hostile < -30 < Wary < 0 < Neutral < 20 < Friendly < 50 < Trusted < 80 < Kin changes prices, the inn,
+  healing, caravans and who will move in. Market stalls, the request board (builders' needs first), caravan
+  rides between visited towns (Friendly+), a fine to make amends when hostile.
+- People (`src/game/bonds.js`, data `src/data/bonds.js`, window parts `src/ui/bond_ui.js`): everyone has a
+  story from their seed in five parts (where from, what they love, something that happened, a hope, a secret),
+  unlocked at friendship 0/10/30/50/70. Friendship 0-100: first talk of the day +4, a story +2, gifts once a
+  day (a wish +15, something they love +9, disliked -4), festivals. Romance: ask out at 50 (one at a time,
+  `flags.rom` holds the key), spend an evening together once a day, partners at 80, part ways (-20).
+  A partner, or a friend (40) in a town that trusts you (50), can move to your outpost
+  (`People.adopt`), arriving as a settler who keeps the bond. Settlers: Work and Talk tabs. Settlers make
+  friends when near each other (faster in the evening or sitting), become couples at 75, talk in little
+  exchanges (`Talks`), and it shows in their mood. Townsfolk talk with each other at the fire.
+- Tests: `tests/unit/towns.test.mjs` (plans, sim, text rules, bonds), smoke steps `towns` and `bonds`.
+- [x] M1  - [x] M2  - [x] M3  - [x] M4  - [x] M5  - [x] M6
+- Ideas next: rivals among settlers; a partner sharing your bed; gifts from friends in towns by caravan.
 
 ## Next steps (in order)
 Done since checkpoint 8: long-session playtest (`--steps=life`), first-minutes playtest (`--steps=start`),
@@ -144,6 +143,12 @@ needs, how to make it, the grid line); idle machines on a grid with power count 
 the generator says "Ready" and lists what is on its grid and why; the hover names what the terminal waits for;
 machinists load each disk the chosen research uses (even into a terminal full of other disks); crafters keep
 those disks stocked; new goal "Finish a tier 2 research" before Bio-engineering. `--steps=lab`.
+Done in checkpoint 19: towns and people (section above). Loaded a copy of the player's world ("1st try", day 14,
+8 settlers) in the new build: towns appear outside the land already explored (the nearest about 234 tiles away),
+settlers keep their ids and friendships through a save and reload, no console errors. Friendships and town building
+counted game speed twice (system `update` gets game time already); fixed.
+Known: the `jobs` step's `hunted` check can miss when it runs after other steps (the game set out for the hunter
+gets taken by the others); it passes on its own.
 1. More playtests where bugs are likely: research tiers past mechanization, trader buy/sell edge cases.
 2. Hover hints still show while driving the rover ("Pick up Tall grass"); the hauler idles when there is
    nothing to haul; toasts briefly cover panel titles.

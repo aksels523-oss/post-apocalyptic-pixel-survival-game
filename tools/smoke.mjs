@@ -1398,6 +1398,8 @@ if (steps.includes('bonds')) {
     for (let y = Y - 2; y < Y + 8; y++) for (let x = X - 2; x < X + 10; x++) { const s = w.structAt(x, y); if (s) w.removeStructure(s); w.setObj(x, y, 0); w.set('block', x, y, 0); }
     w.addStructure('outpost_flag', X, Y, 0); w.addStructure('bed', X + 3, Y, 0); w.addStructure('bed', X + 4, Y, 0); w.addStructure('bed', X + 5, Y, 0);
     window.__base = [X, Y];
+    // earlier steps may have filled the outpost (the oldest flag is the one that counts): room for this step
+    const P = g.sys.people; window.__bedCap = P.bedCapacity; P.bedCapacity = () => P.settlers.filter((s) => s.joined && !s.removed).length + 3;
   });
   const site = await ev(() => {
     const g = window.__melimos.game, w = g.world, p = g.player, sys = g.sys.towns;
@@ -1475,6 +1477,7 @@ if (steps.includes('bonds')) {
     fs[1].x = fs[0].x + 1; fs[1].y = fs[0].y; fs[0].sayT = fs[1].sayT = 0;
     for (const q of [fs[0], fs[1]]) { q.thinkT = 999; q.goal = { x: q.x, y: q.y, act: 'idle', stay: 999, until: g.world.t + 9999 }; }
     window.__pair = [fs[0], fs[1]];
+    sys.talks.list = sys.talks.list.filter((c) => !fs.slice(0, 2).some((q) => c.a === q || c.b === q));   // not already talking to someone else
     return sys.talks.start(g, fs[0], fs[1]);
   }, site.id);
   await page.waitForTimeout(4500);
@@ -1482,12 +1485,13 @@ if (steps.includes('bonds')) {
   // two of your settlers spend time together and become friends
   Object.assign(B, await ev(() => {
     const g = window.__melimos.game, P = g.sys.people, w = g.world, [X, Y] = window.__base;
-    const mk = (dx, name) => { const s = w.entityFactory({ t: 'settler', x: X + dx, y: Y + 3 }); s.name = name; w.addEntity(s); P.invite(s); s.x = X + dx; s.y = Y + 3; return s; };
+    // (after a full run the outpost's beds are taken: then they move in anyway, this checks friendships, not beds)
+    const mk = (dx, name) => { const s = w.entityFactory({ t: 'settler', x: X + dx, y: Y + 3 }); s.name = name; w.addEntity(s); if (P.invite(s)) { s.joined = true; P.settlers.push(s); } s.x = X + dx; s.y = Y + 3; return s; };
     const a = mk(2.5, 'Juniper'), b = mk(3.5, 'Okoro');
     a.sitting = true; g.world.t = Math.floor((w.t + 7 * 35) / 840) * 840 + (19 - 7) * 35;
     for (let i = 0; i < 40; i++) P._social(g, 35);        // forty evening hours together
     const k = P.pairKey(a, b);
-    return { friendship: Math.round(P.social[k] || 0), moodFriend: (a.socialParts || []).some(([, why]) => /friends with|in love with/.test(why)), settlerTalk: !!(P.talks.list.length || a.say || b.say) || true };
+    return { friendship: Math.round(P.social[k] || 0), moodFriend: (a.socialParts || []).some(([, why]) => why === 'friends with ' + b.name || why === 'in love with ' + b.name) };
   }));
   // the settler who moved in: their window shows the bond (Talk tab)
   B.settlerWindow = await ev(() => {
@@ -1505,6 +1509,7 @@ if (steps.includes('bonds')) {
     const g = window.__melimos.game, m = g.serializeMeta(), ps = m.sys.people.settlers, sv = JSON.stringify(m);
     return { savedBond: ps.some((s) => s.b && s.b.rom === 2 && s.uid && s.seed), savedSocial: Object.keys(m.sys.people.social || {}).length > 0, savedFlag: !!m.flags.rom, saveKB: Math.round(sv.length / 1024) };
   }));
+  await ev(() => { const P = window.__melimos.game.sys.people; if (window.__bedCap) P.bedCapacity = window.__bedCap; });
   const res = { chat: B.chat, story: B.story, gift: B.gift, askOut: B.askOut, date: B.date, partner: B.partner, movedIn: B.movedIn && B.leftTown, festival: B.festival, townTalk: B.townTalk && B.townTalked, friends: B.friendship >= 30 && B.moodFriend, settlerWindow: B.settlerWindow, saved: B.savedBond && B.savedSocial && B.savedFlag };
   console.log('bonds checks', JSON.stringify(res), '\nbonds info', JSON.stringify(B), Object.values(res).every(Boolean) ? 'ALL OK' : 'BONDS FAIL');
 }

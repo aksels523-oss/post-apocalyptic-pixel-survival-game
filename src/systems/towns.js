@@ -403,7 +403,7 @@ class Towns {
       const rec = this.recFor(site);
       // the builders spend the day's work between 7:00 and 18:00, a little at a time
       if (hr >= 7 && hr < 18 && rec.budget > 0 && rec.work > 0) {
-        const ev = spendWork(rec, this.plan(rec), rec.work * (0.5 * game.timeScale / HOUR_SECONDS) / 11, this.today());
+        const ev = spendWork(rec, this.plan(rec), rec.work * (0.5 / HOUR_SECONDS) / 11, this.today());   // every half a game second
         this._newsFrom(rec, ev);
       }
       const key = this.sig(rec) + '@' + hourKey;
@@ -808,7 +808,8 @@ class Towns {
     if (!this.canAskMoveIn(rec, person)) return pick(MOVE_LINES.no);
     const key = 't' + rec.id + ':' + person.id;
     const st = people.adopt({ name: person.n, spec: { ...this.specOf(rec, person) }, trait: ROLE_TRAIT[person.r], b: bondOf(person), seed: person.s, x: e.x, y: e.y, from: rec.name });
-    if (typeof st === 'string') return 'I would love to. But: ' + st.charAt(0).toLowerCase() + st.slice(1);
+    if (typeof st === 'string') return people.base() ? 'I would love to, but there is no free bed for me at your outpost. Make some room and ask me again.'
+      : 'I would love to, but where? You have not claimed an outpost yet. Plant an outpost flag and ask me again.';
     if (g.flags.rom === key) g.flags.rom = 's' + st.uid;
     rec.people = rec.people.filter((q) => q !== person);
     const ev = chronicle(rec, this.today(), 'moved', { name: person.n });

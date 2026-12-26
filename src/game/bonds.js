@@ -117,7 +117,12 @@ export function give(g, who, id) {
 export function seeing(g) { return (g.flags && g.flags.rom) || null; }
 export function bondExists(g, key) {
   if (!key) return false;
-  if (key[0] === 's') { const ps = g.sys.people; return !!ps && ps.settlers.some((s) => !s.removed && 's' + s.uid === key); }
+  if (key[0] === 's') {
+    const ps = g.sys.people;
+    if (ps && ps.settlers.some((s) => !s.removed && 's' + s.uid === key)) return true;
+    for (const e of (g.world && g.world.entities) || []) if (e.kind === 'settler' && !e.removed && 's' + e.uid === key) return true;   // a traveller
+    return false;
+  }
   if (key[0] === 't') {
     const i = key.indexOf(':'), rec = g.sys.towns && g.sys.towns.recs.get(key.slice(1, i));
     return !!rec && rec.people.some((q) => String(q.id) === key.slice(i + 1));

@@ -106,7 +106,7 @@ export class Settler extends Entity {
     // who they are: a lasting id, the seed of their story (game/bonds.js), and how well you know them
     this.uid = Number.isFinite(o.uid) && o.uid > 0 ? o.uid : 1 + Math.floor(Math.random() * 2147483646);
     this.seed = Number.isFinite(o.seed) ? o.seed : this.uid;
-    this.b = o.b && typeof o.b === 'object' ? o.b : { a: 0 };
+    this.b = o.b && typeof o.b === 'object' ? o.b : { a: o.joined ? 12 : 0 };   // settlers from older saves have lived with you a while
     this.from = typeof o.from === 'string' ? o.from.slice(0, 40) : '';
     this.socialParts = null;
   }
@@ -392,6 +392,8 @@ class People {
       if (game.player && !sj.x && !sj.y) { s.x = game.player.x + 1; s.y = game.player.y; }
       this.settlers.push(s); game.world.addEntity(s);
     }
+    // from an older save: settlers who already live together start out on friendly terms
+    if (d.settlers && !d.social) for (let i = 0; i < this.settlers.length; i++) for (let j = i + 1; j < this.settlers.length; j++) this.social[this.pairKey(this.settlers[i], this.settlers[j])] = 15;
     if (this.trader.visit) this._spawnTrader(this.trader.visit);
     const ev = game.events;
     const track = (s) => this._track(s);
@@ -551,8 +553,9 @@ class People {
     if (!base) return 'Place an outpost flag first, so they know where home is.';
     const free = this.bedCapacity() - this.settlers.filter((s) => s.joined && !s.removed).length;
     if (free <= 0) return 'Your outpost needs a free bed for them (beds and bunk beds inside the flag\'s area).';
-    g.world.markModifiedAt(st.x, st.y);   // re-save their old chunk without them (they are saved with the outpost now)
+    if (!adopting) g.world.markModifiedAt(st.x, st.y);   // re-save their old chunk without them (they are saved with the outpost now)
     st.joined = true; st.global = true; st.alwaysActive = true; st.home = null; st.persistent = true; st.job = defaultJob(st.trait);
+    if (st.b && st.b.a < 10) st.b.a = 10;      // living together, you are acquaintances at least
     this.settlers.push(st);
     st.speak(g, 'join', true);
     g.events.emit('settlerJoined', st);
@@ -619,7 +622,7 @@ class People {
   }
   _social(game, dt) {
     const w = game.world, hr = w.hour, list = this.settlers.filter((s) => s.joined && !s.removed);
-    const rate = (dt * game.timeScale) / HOUR_SECONDS;      // in-game hours that passed
+    const rate = dt / HOUR_SECONDS;      // in-game hours that passed (dt is game time already)
     const free = (s) => s.down <= 0 && !s.inBed;
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j];
@@ -639,7 +642,7 @@ class People {
         if (game.fx) game.fx.burst((a.x + b.x) / 2, (a.y + b.y) / 2 - 1, '#ff8aa8', 12, { speed: 1.2 });
       }
       // a little talk, now and then, when they are at ease
-      if (cosy && a.sayT <= 0 && b.sayT <= 0 && Math.random() < 0.06 * dt) this.talks.start(game, a, b);
+      if (cosy && a.sayT <= 0 && b.sayT <= 0 && Math.random() < 0.035 * dt) this.talks.start(game, a, b);
     }
     // what that does for their mood
     for (const s of list) {
@@ -648,7 +651,6 @@ class People {
       let best = null, bv = 0;
       for (const o of list) { if (o === s || o === mate) continue; const v = this.social[this.pairKey(s, o)] || 0; if (v > bv) { bv = v; best = o; } }
       if (best && bv >= SOCIAL.friendAt) parts.push([1, 'friends with ' + best.name]);
-      else if (list.length >= 3 && !mate) parts.push([-1, 'no close friends yet']);
       s.socialParts = parts;
     }
   }
@@ -960,8 +962,11 @@ class People {
           if (mode === 'gifts') { parts.push(giftBlock(g, who, { done: (x, gn) => say(x, false, gn) })); return h('div', { class: 'col' }, ...parts); }
           parts.push(bondBlock(g, who, { say, gain, refresh: () => panel.refresh(), gifts: () => { mode = 'gifts'; panel.refresh(); } }));
           if (st.joined) {
-            const mate = self.partnerOf(st), friends = self.friendsOf(st).filter(([o]) => o !== mate).slice(0, 3);
-            if (mate || friends.length) parts.push(h('div', { class: 'dim' }, [mate ? 'Partner: ' + mate.name : '', friends.length ? 'Friends: ' + friends.map(([o, v]) => o.name + (v >= SOCIAL.friendAt ? '' : ' (getting to know)')).join(', ') : ''].filter(Boolean).join(' · ')));
+            const mate = self.partnerOf(st), others = self.friendsOf(st).filter(([o]) => o !== mate);
+            const names = (list) => list.slice(0, 3).map(([o]) => o.name).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
+            const friends = others.filter(([, v]) => v >= SOCIAL.friendAt), knowing = others.filter(([, v]) => v < SOCIAL.friendAt);
+            const line = [mate ? 'Partner: ' + mate.name : '', friends.length ? 'Friends: ' + names(friends) : '', knowing.length ? 'Getting to know: ' + names(knowing) : ''].filter(Boolean);
+            if (line.length) parts.push(h('div', { class: 'dim' }, line.join(' · ')));
           }
         }
         if (!st.joined) {
